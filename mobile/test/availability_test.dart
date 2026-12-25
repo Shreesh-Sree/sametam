@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_reading/api.dart';
 import 'package:shared_reading/main.dart';
+import 'package:shared_reading/playback.dart';
 
 http.Response question(String id) => http.Response(
   jsonEncode({
@@ -52,7 +54,7 @@ void main() {
             return http.Response('{"fixture_audio_available":false}', 200);
           if (r.method == 'DELETE') {
             deleted.add(r.url.pathSegments.last);
-            return http.Response('', 204);
+            return http.Response('', deleted.length == 1 ? 502 : 204);
           }
           if (r.method == 'POST') {
             starts++;
@@ -77,6 +79,7 @@ void main() {
       await t.pump(const Duration(seconds: 1));
       await t.pump();
       expect(find.textContaining('Please try again'), findsOneWidget);
+      expect(find.textContaining('Creation was not confirmed'), findsOneWidget);
       await t.pumpAndSettle();
       await t.ensureVisible(target('back-preview'));
       await t.pumpAndSettle();
@@ -86,10 +89,10 @@ void main() {
       expect(target('text-fallback'), findsOneWidget);
       first.complete(question('late'));
       await t.pumpAndSettle();
-      expect(deleted, ['late']);
+      expect(deleted, ['late', 'late']);
       expect(target('text-fallback'), findsOneWidget);
       await tapReady(t, 'end-session');
-      expect(deleted, ['late', 'retry']);
+      expect(deleted, ['late', 'late', 'retry']);
       expect(target('nav-home'), findsOneWidget);
       api.dispose();
     },
@@ -136,6 +139,155 @@ void main() {
     expect(deletes, 1);
     api.dispose();
   });
+  testWidgets('fixture headers and audio body deadlines signal abort', (
+    t,
+  ) async {
+    var aborts = 0;
+    final body = StreamController<List<int>>();
+    final api = ReadingApi(
+      base: 'http://127.0.0.1/api',
+      client: MockClient.streaming((r, _) async {
+        final abort = (r as http.Abortable).abortTrigger!;
+        if (r.method == 'POST') {
+          await abort;
+          aborts++;
+          throw http.RequestAbortedException();
+        }
+        unawaited(
+          abort.then((_) async {
+            aborts++;
+            body.addError(http.RequestAbortedException());
+            await body.close();
+          }),
+        );
+        return http.StreamedResponse(
+          body.stream,
+          200,
+          headers: {'content-type': 'audio/wav'},
+        );
+      }),
+    );
+    final fixture = expectLater(
+      api.fixture(),
+      throwsA(isA<TimeoutException>()),
+    );
+    await t.pump(const Duration(seconds: 10));
+    await fixture;
+    expect(aborts, 1);
+    final session = ReadingReply.fromJson(jsonDecode(question('test').body));
+    final audio = expectLater(
+      api.audio(session, 'question'),
+      throwsA(isA<TimeoutException>()),
+    );
+    await t.pump(const Duration(seconds: 10));
+    await audio;
+    expect(aborts, 2);
+    api.dispose();
+  });
+
+  testWidgets('late playback is retired before text fallback can advance', (
+    t,
+  ) async {
+    viewport(t);
+    final clip = _DelayedPlayback();
+    final api = ReadingApi(
+      base: 'http://127.0.0.1/api',
+      client: MockClient((r) async {
+        if (r.url.path.endsWith('/health'))
+          return http.Response('{"fixture_audio_available":true}', 200);
+        if (r.url.path.contains('/audio/'))
+          return http.Response.bytes(
+            [1, 2, 3],
+            200,
+            headers: {'content-type': 'audio/wav'},
+          );
+        if (r.method == 'DELETE') return http.Response('', 204);
+        return question('guest');
+      }),
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: ReadingHome(
+          previewApi: api,
+          startOnOpen: true,
+          previewPlayback: () => clip,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    final listen = target('listen-question');
+    await t.ensureVisible(listen);
+    await t.pumpAndSettle();
+    await t.tap(listen);
+    await t.pump();
+    await t.pump(const Duration(seconds: 5));
+    await t.pump();
+    expect(clip.retired, true);
+    expect(find.textContaining('Please try again'), findsOneWidget);
+    expect(target('text-fallback').hitTestable(), findsOneWidget);
+    clip.lateStart.complete();
+    await t.pumpAndSettle();
+    expect(clip.audible, false);
+    await tapReady(t, 'end-session');
+    api.dispose();
+  });
+
+  testWidgets('completed playback advances once and retires the clip', (
+    t,
+  ) async {
+    viewport(t);
+    final clip = _DelayedPlayback();
+    var played = 0;
+    final api = ReadingApi(
+      base: 'http://127.0.0.1/api',
+      client: MockClient((r) async {
+        if (r.url.path.endsWith('/health'))
+          return http.Response('{"fixture_audio_available":true}', 200);
+        if (r.url.path.contains('/audio/'))
+          return http.Response.bytes(
+            [1, 2, 3],
+            200,
+            headers: {'content-type': 'audio/wav'},
+          );
+        if (r.url.path.endsWith('/events')) {
+          expect(jsonDecode(r.body)['kind'], 'question_played');
+          played++;
+          return http.Response(
+            question('guest').body.replaceAll('"asking"', '"waiting"'),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return question('guest');
+      }),
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: ReadingHome(
+          previewApi: api,
+          startOnOpen: true,
+          previewPlayback: () => clip,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    final listen = target('listen-question');
+    await t.ensureVisible(listen);
+    await t.pumpAndSettle();
+    await t.tap(listen);
+    await t.pump();
+    clip.lateStart.complete();
+    await t.pump();
+    expect(played, 0);
+    expect(clip.audible, true);
+    clip.done.complete();
+    await t.pumpAndSettle();
+    expect(played, 1);
+    expect(clip.retired, true);
+    expect(clip.audible, false);
+    api.dispose();
+  });
+
   for (final hangs in [false, true]) {
     testWidgets(
       'confirmed DELETE exits despite player.stop ${hangs ? 'hang' : 'failure'}',
@@ -191,5 +343,25 @@ void main() {
         api.dispose();
       },
     );
+  }
+}
+
+class _DelayedPlayback implements ReadingPlayback {
+  final lateStart = Completer<void>();
+  final done = Completer<void>();
+  bool retired = false, audible = false;
+  @override
+  Future<void> get completed => done.future;
+  @override
+  Future<void> start(Uint8List bytes) async {
+    await lateStart.future;
+    audible = !retired;
+  }
+
+  @override
+  Future<void> retire() async {
+    retired = true;
+    audible = false;
+    if (!done.isCompleted) done.complete();
   }
 }

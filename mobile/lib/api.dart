@@ -36,11 +36,64 @@ class ReadingApi {
     );
   }
 
+  final _activeRequests = <Completer<void>>{};
+  bool _disposed = false;
+
+  /// Applies to response headers and body consumption. Supported clients
+  /// cancel network I/O when the trigger completes (http 1.7).
+  Future<http.Response> _request(
+    String method,
+    String path,
+    Duration deadline, {
+    String? body,
+    Future<void> Function(http.Response)? lateReply,
+  }) async {
+    if (_disposed) throw StateError('Client closed');
+    final abort = Completer<void>();
+    _activeRequests.add(abort);
+    final request = http.AbortableRequest(
+      method,
+      _uri(path),
+      abortTrigger: abort.future,
+    );
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = body;
+    }
+    final pending = client.send(request).then(http.Response.fromStream);
+    try {
+      return await pending.timeout(
+        deadline,
+        onTimeout: () {
+          if (!abort.isCompleted) abort.complete();
+          throw TimeoutException('Request deadline exceeded', deadline);
+        },
+      );
+    } on TimeoutException {
+      // A client may deliver a completed reply despite cancellation. Never
+      // adopt that stale session; make a bounded retirement attempt instead.
+      if (lateReply != null) {
+        unawaited(
+          pending.then<void>((response) async {
+            try {
+              await lateReply(response);
+            } catch (_) {}
+          }, onError: (Object _, StackTrace __) {}),
+        );
+      }
+      rethrow;
+    } finally {
+      _activeRequests.remove(abort);
+    }
+  }
+
   Future<bool> fixtureAudioAvailable() async {
     try {
-      final response = await client
-          .get(_uri('/health'))
-          .timeout(const Duration(seconds: 5));
+      final response = await _request(
+        'GET',
+        '/health',
+        const Duration(seconds: 5),
+      );
       if (response.statusCode != 200) return false;
       final json = jsonDecode(response.body);
       return json is Map && json['fixture_audio_available'] == true;
@@ -51,9 +104,11 @@ class ReadingApi {
 
   Future<bool> googleAuthConfigured() async {
     try {
-      final response = await client
-          .get(_uri('/health'))
-          .timeout(const Duration(seconds: 5));
+      final response = await _request(
+        'GET',
+        '/health',
+        const Duration(seconds: 5),
+      );
       if (response.statusCode != 200) return false;
       final content = jsonDecode(response.body);
       return content is Map &&
@@ -64,39 +119,35 @@ class ReadingApi {
     }
   }
 
-  Future<ReadingReply> fixture() async {
-    final pending = client.post(
-      _uri('/sessions'),
-      headers: {'Content-Type': 'application/json'},
+  Future<ReadingReply> fixture() async => _reply(
+    await _request(
+      'POST',
+      '/sessions',
+      const Duration(seconds: 10),
       body: jsonEncode({
         'fixture_id': 'garden',
         'page_lang': 'ta-IN',
         'parent_lang': 'hi-IN',
       }),
-    );
-    try {
-      return _reply(await pending.timeout(const Duration(seconds: 10)));
-    } on TimeoutException {
-      // A timed-out creation may still complete server-side. If its reply
-      // arrives, retire that abandoned session without delaying the UI or
-      // applying its stale state. DELETE itself has a bounded deadline.
-      unawaited(
-        pending.then<void>((response) async {
+      lateReply: (response) async {
+        final session = _reply(response);
+        // DELETE is idempotent; retry once, then rely on the server TTL.
+        for (var attempt = 0; attempt < 2; attempt++) {
           try {
-            await delete(_reply(response));
-          } catch (_) {
-            // No session can be recovered from malformed/failed responses.
-          }
-        }, onError: (Object _, StackTrace __) {}),
-      );
-      rethrow;
-    }
-  }
+            await delete(session);
+            return;
+          } catch (_) {}
+        }
+      },
+    ),
+  );
 
   Future<ReadingReply> current(ReadingReply session) async => _reply(
-    await client
-        .get(_uri('/sessions/${session.sessionId}'))
-        .timeout(const Duration(seconds: 10)),
+    await _request(
+      'GET',
+      '/sessions/${session.sessionId}',
+      const Duration(seconds: 10),
+    ),
   );
   Future<ReadingReply> event(
     ReadingReply session,
@@ -113,13 +164,12 @@ class ReadingApi {
     });
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        final response = await client
-            .post(
-              _uri('/sessions/${session.sessionId}/events'),
-              headers: {'Content-Type': 'application/json'},
-              body: body,
-            )
-            .timeout(const Duration(seconds: 10));
+        final response = await _request(
+          'POST',
+          '/sessions/${session.sessionId}/events',
+          const Duration(seconds: 10),
+          body: body,
+        );
         final result = response.statusCode == 409
             ? await current(session)
             : _reply(response);
@@ -137,13 +187,11 @@ class ReadingApi {
   Future<Uint8List> audio(ReadingReply session, String kind) async {
     if (kind == 'evidence' && session.phase != 'revealed')
       throw StateError('Wait until reveal');
-    final response = await client
-        .get(
-          _uri(
-            '/sessions/${session.sessionId}/turns/${session.turnId}/audio/$kind',
-          ),
-        )
-        .timeout(const Duration(seconds: 10));
+    final response = await _request(
+      'GET',
+      '/sessions/${session.sessionId}/turns/${session.turnId}/audio/$kind',
+      const Duration(seconds: 10),
+    );
     if (response.statusCode != 200 ||
         !(response.headers['content-type'] ?? '').startsWith('audio/')) {
       throw StateError('Audio unavailable');
@@ -152,14 +200,21 @@ class ReadingApi {
   }
 
   Future<void> delete(ReadingReply session) async {
-    final response = await client
-        .delete(_uri('/sessions/${session.sessionId}'))
-        .timeout(const Duration(seconds: 10));
+    final response = await _request(
+      'DELETE',
+      '/sessions/${session.sessionId}',
+      const Duration(seconds: 10),
+    );
     if (![200, 204, 404].contains(response.statusCode))
       throw StateError('Session deletion unavailable');
   }
 
   void dispose() {
+    _disposed = true;
+    for (final abort in _activeRequests) {
+      if (!abort.isCompleted) abort.complete();
+    }
+    _activeRequests.clear();
     _pendingEvents.clear();
     client.close();
   }

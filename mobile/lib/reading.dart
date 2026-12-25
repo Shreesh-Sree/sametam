@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'playback.dart';
 import 'silk.dart';
 
 const brand = String.fromEnvironment('APP_NAME', defaultValue: 'Sametam');
@@ -23,9 +23,8 @@ class ReadingApp extends StatelessWidget {
       useMaterial3: true,
       visualDensity: VisualDensity.standard,
       scaffoldBackgroundColor: SilkColors.canvas,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: SilkColors.silk,
-      ).copyWith(primary: SilkColors.deep, onPrimary: SilkColors.paper),
+      colorScheme: ColorScheme.fromSeed(seedColor: SilkColors.silk)
+          .copyWith(primary: SilkColors.deep, onPrimary: SilkColors.paper),
       fontFamily: 'NotoSans',
       fontFamilyFallback: const ['NotoSansDevanagari', 'NotoSansTamil'],
     ),
@@ -40,12 +39,15 @@ class ReadingHome extends StatefulWidget {
     this.startOnOpen = false,
     this.onExit,
     this.previewStopAudio,
+    this.previewPlayback,
   });
   final ReadingApi? previewApi;
   final bool startOnOpen;
   final VoidCallback? onExit;
   @visibleForTesting
   final Future<void> Function()? previewStopAudio;
+  @visibleForTesting
+  final ReadingPlayback Function()? previewPlayback;
   @override
   State<ReadingHome> createState() => _ReadingHomeState();
 }
@@ -59,7 +61,8 @@ class _Grip {
 
 class _ReadingHomeState extends State<ReadingHome> {
   late final ReadingApi api;
-  final player = AudioPlayer(), scroll = ScrollController();
+  final scroll = ScrollController();
+  ReadingPlayback? playback;
   final pointers = <int, _Grip>{};
   bool busy = false, audioAvailable = false, fired = false;
   bool? previewHasAudio;
@@ -100,7 +103,8 @@ class _ReadingHomeState extends State<ReadingHome> {
     scroll.dispose();
     // Detached cleanup cannot block navigation; avoid surfacing a plugin
     // teardown failure as an unhandled asynchronous error.
-    unawaited(player.dispose().catchError((Object _) {}));
+    final old = playback;
+    if (old != null) unawaited(old.retire().catchError((Object _) {}));
     if (widget.previewApi == null) api.dispose();
     super.dispose();
   }
@@ -130,6 +134,10 @@ class _ReadingHomeState extends State<ReadingHome> {
       if (mounted)
         setState(() {
           error = 'अभी यह काम नहीं हुआ। फिर कोशिश करें। / Please try again.';
+          if (session == null) {
+            error =
+                '$error Creation was not confirmed; an abandoned session may remain until expiry (30 minutes).';
+          }
           deleteError = deleting;
         });
     } finally {
@@ -181,16 +189,20 @@ class _ReadingHomeState extends State<ReadingHome> {
     final old = session;
     if (old == null || !audioAvailable) return;
     final bytes = await api.audio(old, kind);
-    await player.stop().timeout(const Duration(seconds: 5));
-    final completed = player.onPlayerComplete.first.timeout(
-      const Duration(seconds: 60),
-    );
-    await Future.wait<void>([
-      player
-          .play(BytesSource(bytes, mimeType: 'audio/wav'))
-          .timeout(const Duration(seconds: 5)),
-      completed,
-    ], eagerError: true);
+    final clip = widget.previewPlayback?.call() ?? createPlayback();
+    playback = clip;
+    try {
+      await Future.wait<void>([
+        clip.start(bytes).timeout(const Duration(seconds: 5)),
+        clip.completed.timeout(const Duration(seconds: 60)),
+      ], eagerError: true);
+    } finally {
+      // Each attempt owns its player. Retirement clears the web media source
+      // synchronously before the controls are restored, including when the
+      // browser's play promise is still pending.
+      await clip.retire().timeout(const Duration(seconds: 5));
+      if (identical(playback, clip)) playback = null;
+    }
     if (kind == 'question' && old.phase == 'asking') {
       final value = await api.event(old, 'question_played');
       if (mounted) setState(() => session = value);
@@ -204,9 +216,8 @@ class _ReadingHomeState extends State<ReadingHome> {
       // teardown cannot turn a confirmed deletion into an apparent failure
       // or indefinitely hold the user inside the reader.
       try {
-        await (widget.previewStopAudio ?? player.stop)().timeout(
-          const Duration(seconds: 5),
-        );
+        await (widget.previewStopAudio ?? playback?.retire ?? () async {})()
+            .timeout(const Duration(seconds: 5));
       } catch (_) {
         // Widget disposal still performs the normal player cleanup.
       }

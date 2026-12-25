@@ -27,7 +27,7 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 
 ## What is implemented
 
-Rust owns session state, idempotent event IDs, stale-turn rejection, expiry, and reveal gating. The Flutter guest client uses locally bundled fonts and has no photo controls. The internal experimental Python worker contains structured translation/evidence checks and persistent paid-call budgeting; it is not invoked by the guest preview. None of this is a claim of clinical or educational efficacy, translation accuracy, or production deployment readiness.
+Rust owns session state, idempotent event IDs, stale-turn rejection, expiry, and reveal gating. Explicit end-and-delete waits for server confirmation. If a session creation is not confirmed, the client cancels the request and retries retirement once if a usable late reply arrives. Otherwise the abandoned session may remain until its 30-minute expiry; deletion is not guaranteed in that case. The Flutter guest client uses locally bundled fonts and has no photo controls. The internal experimental Python worker contains structured translation/evidence checks and persistent paid-call budgeting; it is not invoked by the guest preview. None of this is a claim of clinical or educational efficacy, translation accuracy, or production deployment readiness.
 
 See [architecture](docs/ARCHITECTURE.md) and [attribution](docs/ATTRIBUTION.md).
 
