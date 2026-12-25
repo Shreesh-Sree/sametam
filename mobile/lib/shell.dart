@@ -88,8 +88,6 @@ class _SametamShellState extends State<SametamShell> {
   }) => Semantics(
     key: ValueKey(id),
     identifier: id,
-    button: true,
-    label: label,
     child: ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 60),
       child: secondary
@@ -156,8 +154,6 @@ class _SametamShellState extends State<SametamShell> {
         Semantics(
           key: ValueKey('interface-${lang.name}'),
           identifier: 'interface-${lang.name}',
-          selected: language == lang,
-          button: true,
           child: ChoiceChip(
             label: Text(
               name,
@@ -519,7 +515,6 @@ class _SametamShellState extends State<SametamShell> {
         identifier: 'nav-${p.name}',
         button: true,
         selected: selected,
-        label: label,
         child: InkWell(
           onTap: () => go(p),
           child: ConstrainedBox(
