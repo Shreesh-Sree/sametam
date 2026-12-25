@@ -32,7 +32,10 @@ Future<void> tapText(WidgetTester tester,String text)async{
 }
 void main() {
   testWidgets('landing screen offers sample without photo or access code', (tester) async {
-    await tester.pumpWidget(const ReadingApp());
+    final api=previewApi(false,[]);
+    await tester.pumpWidget(ReadingApp(previewApi:api));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("No speech clips in this copy"),findsOneWidget);
     expect(find.text('नमूना कहानी · Try a sample'), findsOneWidget);
     expect(find.text('Private pilot access code'), findsNothing);
     expect(find.textContaining('Photograph page'), findsNothing);
@@ -42,6 +45,7 @@ void main() {
     expect(find.textContaining('स्वतंत्र समीक्षा'), findsOneWidget);
     expect(find.textContaining('यह पढ़ने का मूल्यांकन नहीं है।'), findsOneWidget);
     expect(find.text('Different languages.\nOne story.'), findsOneWidget);
+    api.dispose();
   });
 
   testWidgets('zero clips completes all three text turns without audio requests', (tester) async {
@@ -68,6 +72,9 @@ void main() {
   testWidgets('complete private audio set offers playback controls', (tester) async {
     final api=previewApi(true,[]);
     await tester.pumpWidget(ReadingApp(previewApi:api));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Prepared speech is available in this copy'),findsOneWidget);
+    expect(find.textContaining('No speech clips in this copy'),findsNothing);
     await tapText(tester,'नमूना कहानी · Try a sample');
     expect(find.text('सवाल सुनें · Listen to question'),findsOneWidget);
     expect(find.textContaining('Audio is unavailable in this copy'),findsNothing);

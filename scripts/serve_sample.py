@@ -32,11 +32,14 @@ EXPECTED_CLIPS = {f"{i}-{kind}.wav" for i in (1, 2, 3) for kind in ("question", 
 
 def fixture_audio_directory(directory):
     """Zero clips is an intentional text-only distribution, never a live fallback."""
-    present = {p.name for p in directory.glob("*.wav") if p.is_file()}
+    entries = [p for p in directory.iterdir() if p.suffix.lower() == ".wav"] if directory.exists() else []
+    present = {p.name for p in entries}
     if not present:
         return None
     if present != EXPECTED_CLIPS:
         raise ValueError("Sample audio incomplete: include all six expected WAV clips or none.")
+    if any(p.is_symlink() or not p.is_file() or p.stat().st_size == 0 for p in entries):
+        raise ValueError("Sample audio invalid: expected WAV clips must be nonempty regular files.")
     return directory
 
 

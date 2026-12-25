@@ -9,12 +9,34 @@ class PolicyTests(unittest.TestCase):
             directory = Path(tmp)
             self.assertIsNone(fixture_audio_directory(directory))
             for index, name in enumerate(sorted(EXPECTED_CLIPS), start=1):
-                (directory / name).touch()
+                (directory / name).write_bytes(b"test")
                 if index < 6:
                     with self.assertRaisesRegex(ValueError, "all six expected WAV clips or none"):
                         fixture_audio_directory(directory)
             self.assertEqual(fixture_audio_directory(directory), directory)
             (directory / "unexpected.wav").touch()
+            with self.assertRaisesRegex(ValueError, "all six expected WAV clips or none"):
+                fixture_audio_directory(directory)
+
+    def test_empty_and_case_variant_audio_are_rejected(self):
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "1-question.WAV").write_bytes(b"test")
+            with self.assertRaisesRegex(ValueError, "all six expected WAV clips or none"):
+                fixture_audio_directory(directory)
+            (directory / "1-question.WAV").unlink()
+            for name in EXPECTED_CLIPS:
+                (directory / name).write_bytes(b"test")
+            (directory / "1-question.wav").write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "nonempty regular files"):
+                fixture_audio_directory(directory)
+            (directory / "1-question.wav").unlink()
+            (directory / "1-question.wav").mkdir()
+            with self.assertRaisesRegex(ValueError, "nonempty regular files"):
+                fixture_audio_directory(directory)
+            (directory / "1-question.wav").rmdir()
+            (directory / "1-question.wav").write_bytes(b"test")
+            (directory / "1-question.WaV").write_bytes(b"test")
             with self.assertRaisesRegex(ValueError, "all six expected WAV clips or none"):
                 fixture_audio_directory(directory)
 

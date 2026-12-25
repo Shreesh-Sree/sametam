@@ -14,12 +14,18 @@ def png():
 def wait_ready(url):
     for _ in range(100):
         try:
-            if httpx.get(url+'/health',timeout=.2).status_code==200:return
+            if httpx.get(url+'/health',timeout=.2,trust_env=False).status_code==200:return
         except httpx.HTTPError:pass
         time.sleep(.05)
     raise RuntimeError('service not ready')
-def run(bin):
+def run(bin, audio_dir=None):
     worker=Path(__file__).resolve().parents[1]
+    sys.path.insert(0,str(worker.parent/'scripts'))
+    from serve_sample import fixture_audio_directory
+    # Default is always source-only; exercise local clips only when explicitly requested.
+    if audio_dir is not None:
+        audio_dir=fixture_audio_directory(Path(audio_dir).resolve())
+        if audio_dir is None:raise ValueError('Requested audio directory has no clips')
     with tempfile.TemporaryDirectory() as tmp:
         ledger=str(Path(tmp)/'budget.db')
         Budget.initialize(ledger,150)
@@ -27,13 +33,16 @@ def run(bin):
             with sqlite3.connect(ledger) as db:return db.execute('SELECT spent FROM budget').fetchone()[0]
         wp,gp=free_port(),free_port()
         wurl,gurl=f'http://127.0.0.1:{wp}',f'http://127.0.0.1:{gp}'
-        env={**os.environ,'PYTHONPATH':str(worker)+os.pathsep+str(worker/'tests'),'WORKER_TOKEN':TOKEN,'BUDGET_DB':ledger}
+        env={'PATH':os.environ.get('PATH',''),'PYTHONPATH':str(worker)+os.pathsep+str(worker/'tests'),'WORKER_TOKEN':TOKEN,'BUDGET_DB':ledger}
         w=subprocess.Popen([sys.executable,'-m','uvicorn','mock_sarvam_process:app','--host','127.0.0.1','--port',str(wp),'--no-access-log'],cwd=worker,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-        g=subprocess.Popen([str(Path(bin).resolve())],env={**os.environ,'WORKER_URL':wurl,'WORKER_TOKEN':TOKEN,'PHOTO_ACCESS_CODE':CODE,'SAMETAM_BIND':f'127.0.0.1:{gp}','FIXTURE_AUDIO_DIR':str(worker.parent/'fixtures'/'audio')},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        gateway_env={'PATH':os.environ.get('PATH',''),'WORKER_URL':wurl,'WORKER_TOKEN':TOKEN,'PHOTO_ACCESS_CODE':CODE,'SAMETAM_BIND':f'127.0.0.1:{gp}'}
+        if audio_dir is not None:gateway_env['FIXTURE_AUDIO_DIR']=str(audio_dir)
+        g=subprocess.Popen([str(Path(bin).resolve())],env=gateway_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         try:
             wait_ready(wurl);wait_ready(gurl)
             with httpx.Client(base_url=gurl,timeout=10,trust_env=False) as c:
                 start={'fixture_id':'garden','page_lang':'ta-IN','parent_lang':'hi-IN'}
+                health=c.get('/health').json();assert health['fixture_audio_available'] is (audio_dir is not None),health
                 first=c.post('/sessions',json=start).json()
                 path='/sessions/'+first['session_id']
                 audio=path+'/turns/'+first['turn']['turn_id']+'/audio/question'
@@ -41,7 +50,10 @@ def run(bin):
                 for _ in range(255):assert c.post('/sessions',json=start).status_code==200
                 for i in range(1744):
                     route=i%7
-                    if route==0:assert c.get(audio).status_code==200
+                    if route==0:
+                        result=c.get(audio)
+                        assert result.status_code==(200 if audio_dir is not None else 503),result.text
+                        if audio_dir is None:assert result.json()['error']=='audio_unavailable'
                     elif route==1:assert c.post('/sessions',json=start).status_code==503
                     elif route==2:assert c.get(path).status_code==200
                     elif route==3:assert c.post(path+'/recording',content=b'x').status_code==403
@@ -70,7 +82,8 @@ def run(bin):
                     assert c.delete(lpath).status_code==204
                     assert pending.result().status_code==404
                 assert c.get(lpath).status_code==404
-                print('PASS: 2,000 anonymous requests, zero paid calls; coded photo survives fixture saturation; 10 concurrent replays = 1 call; delayed evidence after deletion rejected.')
+                mode='text-only' if audio_dir is None else 'local audio'
+                print(f'PASS ({mode}): 2,000 anonymous requests, zero paid calls; coded photo survives fixture saturation; 10 concurrent replays = 1 call; delayed evidence after deletion rejected.')
         finally:
             for p in [g,w]:
                 p.terminate()
@@ -79,4 +92,6 @@ def run(bin):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--gateway',required=True)
-    run(parser.parse_args().gateway)
+    parser.add_argument('--fixture-audio-dir', type=Path, help='Optional complete local WAV set; default text-only')
+    args=parser.parse_args()
+    run(args.gateway,args.fixture_audio_dir)

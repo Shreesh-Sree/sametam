@@ -27,15 +27,17 @@ class _ReadingHomeState extends State<ReadingHome> {
   final player=AudioPlayer();
   ReadingReply? session;
   bool busy=false, audioAvailable=false;
+  bool? previewHasAudio;
   String? error;
-  @override void initState(){super.initState();api=widget.previewApi??ReadingApi(base:const String.fromEnvironment('API_BASE',defaultValue:'' ).isNotEmpty?const String.fromEnvironment('API_BASE'):kIsWeb?'${Uri.base.origin}/api':'http://10.0.2.2:8080');}
+  @override void initState(){super.initState();api=widget.previewApi??ReadingApi(base:const String.fromEnvironment('API_BASE',defaultValue:'' ).isNotEmpty?const String.fromEnvironment('API_BASE'):kIsWeb?'${Uri.base.origin}/api':'http://10.0.2.2:8080'); unawaited(checkPreviewAudio());}
+  Future<void> checkPreviewAudio() async { final available=await api.fixtureAudioAvailable(); if(mounted)setState(()=>previewHasAudio=available); }
   @override void dispose(){player.dispose();if(widget.previewApi==null)api.dispose();super.dispose();}
   Future<void> action(Future<void> Function() task) async {
     if(busy)return;setState((){busy=true;error=null;});
     try{await task();}catch(_){if(mounted)setState(()=>error='अभी यह काम नहीं हुआ। फिर कोशिश करें। / Please try again.');}
     finally{if(mounted)setState(()=>busy=false);}
   }
-  Future<void> startFixture()=>action(()async{final hasAudio=await api.fixtureAudioAvailable();final value=await api.fixture();if(mounted)setState((){session=value;audioAvailable=hasAudio;});});
+  Future<void> startFixture()=>action(()async{final hasAudio=await api.fixtureAudioAvailable();final value=await api.fixture();if(mounted)setState((){session=value;audioAvailable=hasAudio;previewHasAudio=hasAudio;});});
   Future<void> move(String kind)=>action(()async{final old=session;if(old==null)return;final value=await api.event(old,kind);if(mounted)setState(()=>session=value);});
   Future<void> listen(String kind)=>action(()async {
     final old=session;if(old==null||!audioAvailable)return;
@@ -56,7 +58,7 @@ class _ReadingHomeState extends State<ReadingHome> {
     const SizedBox(height:20),Text('Different languages.\nOne story.',textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineLarge?.copyWith(color:ink,fontWeight:FontWeight.w700)),
     const SizedBox(height:14),const Text('अपने बच्चे के साथ कहानी पढ़ें।\nRead together, in your own language.',textAlign:TextAlign.center,style:TextStyle(fontSize:19,color:ink)),
     const SizedBox(height:27),button('sample','नमूना कहानी · Try a sample',Icons.play_arrow_rounded,startFixture),
-    const SizedBox(height:18),const Text('Guest preview only. Speech plays only when all six prepared clips are available; otherwise read the story by text. No sign-in, microphone or photo uploads. You decide together.',textAlign:TextAlign.center,style:TextStyle(color:ink)),const SizedBox(height:16),const Text('Offline sample only (no live AI calls). The synthetic story, translated wording and generated Hindi speech have not been independently reviewed by fluent speakers. Not a reading assessment.',textAlign:TextAlign.center,style:TextStyle(fontSize:13,color:ink)),const SizedBox(height:8),const Text('केवल ऑफ़लाइन नमूना (लाइव AI कॉल नहीं)। इस काल्पनिक कहानी, अनूदित पाठ और AI से बनी हिन्दी आवाज़ की स्वतंत्र समीक्षा धाराप्रवाह हिन्दी और तमिल बोलने वालों ने अभी नहीं की है। यह पढ़ने का मूल्यांकन नहीं है।',textAlign:TextAlign.center,style:TextStyle(fontSize:13,color:ink))]);
+    const SizedBox(height:18),const Text('Guest preview only. No sign-in, microphone or photo uploads. You decide together.',textAlign:TextAlign.center,style:TextStyle(color:ink)),const SizedBox(height:8),Text(previewHasAudio==true?'Prepared speech is available in this copy. / इस प्रति में तैयार आवाज़ उपलब्ध है।':previewHasAudio==false?'No speech clips in this copy. Read by text. / इस प्रति में आवाज़ उपलब्ध नहीं है। पाठ पढ़ें।':'Read the story by text. / कहानी का पाठ पढ़ें।',textAlign:TextAlign.center,style:const TextStyle(color:ink)),const SizedBox(height:16),const Text('Offline sample only (no live AI calls). The synthetic story, translated wording and generated Hindi speech have not been independently reviewed by fluent speakers. Not a reading assessment.',textAlign:TextAlign.center,style:TextStyle(fontSize:13,color:ink)),const SizedBox(height:8),const Text('केवल ऑफ़लाइन नमूना (लाइव AI कॉल नहीं)। इस काल्पनिक कहानी, अनूदित पाठ और AI से बनी हिन्दी आवाज़ की स्वतंत्र समीक्षा धाराप्रवाह हिन्दी और तमिल बोलने वालों ने अभी नहीं की है। यह पढ़ने का मूल्यांकन नहीं है।',textAlign:TextAlign.center,style:TextStyle(fontSize:13,color:ink))]);
   Widget turn(ReadingReply value){
     if(value.phase=='done')return Column(children:[const Icon(Icons.favorite_rounded,size:80,color:accent),const SizedBox(height:20),const Text('आज की कहानी पूरी हुई।\nYou read together today.',textAlign:TextAlign.center,style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),const SizedBox(height:25),button('finish','नई कहानी · Another story',Icons.auto_stories,finish)]);
     final asking=value.phase=='asking', waiting=value.phase=='waiting';

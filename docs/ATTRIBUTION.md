@@ -6,7 +6,7 @@ Product direction and acceptance criteria: Sreesanth R. Implementation, research
 | --- | --- |
 | Original Sametam application source code and tests | Copyright 2026 Sreesanth R. — [Apache License 2.0](../LICENSE) (SPDX: `Apache-2.0`) |
 | Original synthetic garden story, questions, Tamil source quotations and prepared Hindi wording | Copyright 2026 Sreesanth R. — [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/) (SPDX: `CC-BY-4.0`); see [sample attribution](../fixtures/README.md) |
-| Six Sarvam Bulbul v3 generated WAV clips (authorized private copy only) | **Excluded** from Apache and CC grants; [separate generated audio rights](../fixtures/audio/RIGHTS.md) |
+| Six Sarvam Bulbul v3 generated WAV clips (not included) | **Excluded** from Apache and CC grants; [separate generated audio rights](../fixtures/audio/RIGHTS.md) |
 | Local Noto Sans, Noto Sans Devanagari and Noto Sans Tamil fonts | SIL Open Font License 1.1 (SPDX: `OFL-1.1`); original copyright and full OFL texts bundled under the respective font folders |
 | Dart/Flutter, Rust and Python dependencies; generated Flutter platform boilerplate and Gradle tooling | Their respective upstream licenses and copyright notices, not newly licensed under Sametam's declaration |
 
