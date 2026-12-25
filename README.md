@@ -1,6 +1,6 @@
 # Sametam · Cross-language shared reading
 
-Sametam helps parents and children read together across school-language boundaries. A parent reads a question in Hindi (or hears it if all six compatible speech clips are supplied separately), listens to the child's answer, and reveals a supporting line from an original Tamil story. The parent decides whether to continue; there is no grading or child recording.
+Sametam helps parents and children read together across school-language boundaries. A parent reads a question in Hindi (or hears it if all six compatible speech clips are supplied separately), listens to the child's answer, and reveals a supporting line from an original Tamil story. The parent decides whether to continue; there is no grading or child recording. An opaque silk cover keeps the evidence hidden until the parent confirms the child's response. Lift with two fingers or use the equally accessible single-tap control; both follow the same server reveal gate.
 
 ## Guest preview
 
