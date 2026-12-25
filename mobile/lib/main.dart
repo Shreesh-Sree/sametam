@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
@@ -59,6 +60,7 @@ class _ReadingHomeState extends State<ReadingHome> {
   bool? previewHasAudio;
   ReadingReply? session;
   String? error;
+  bool deleteError = false;
   bool get waiting => session?.phase == 'waiting';
   bool get reduceMotion =>
       MediaQuery.disableAnimationsOf(context) ||
@@ -100,20 +102,24 @@ class _ReadingHomeState extends State<ReadingHome> {
     fired = false;
   }
 
-  Future<void> action(Future<void> Function() task) async {
+  Future<void> action(
+    Future<void> Function() task, {
+    bool deleting = false,
+  }) async {
     if (busy) return;
     setState(() {
       busy = true;
       error = null;
+      deleteError = false;
     });
     try {
       await task();
     } catch (_) {
       if (mounted)
-        setState(
-          () => error =
-              'अभी यह काम नहीं हुआ। फिर कोशिश करें। / Please try again.',
-        );
+        setState(() {
+          error = 'अभी यह काम नहीं हुआ। फिर कोशिश करें। / Please try again.';
+          deleteError = deleting;
+        });
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -185,7 +191,7 @@ class _ReadingHomeState extends State<ReadingHome> {
         clearGesture();
       });
     }
-  });
+  }, deleting: true);
   void lift() {
     if (waiting && !busy) unawaited(move('answered'));
   }
@@ -378,11 +384,13 @@ class _ReadingHomeState extends State<ReadingHome> {
               'केवल ऑफ़लाइन नमूना (लाइव AI कॉल नहीं)। इस काल्पनिक कहानी, अनूदित पाठ और AI से बनी हिन्दी आवाज़ की स्वतंत्र समीक्षा धाराप्रवाह हिन्दी और तमिल बोलने वालों ने अभी नहीं की है। यह पढ़ने का मूल्यांकन नहीं है।',
             ),
             gap(8),
-            small(previewHasAudio == true
-                ? 'Prepared speech is available in this copy. / इस प्रति में तैयार आवाज़ उपलब्ध है।'
-                : previewHasAudio == false
-                ? 'No speech clips in this copy. Read by text. / इस प्रति में आवाज़ उपलब्ध नहीं है। पाठ पढ़ें।'
-                : 'Read the story by text. / कहानी का पाठ पढ़ें।'),
+            small(
+              previewHasAudio == true
+                  ? 'Prepared speech is available in this copy. / इस प्रति में तैयार आवाज़ उपलब्ध है।'
+                  : previewHasAudio == false
+                  ? 'No speech clips in this copy. Read by text. / इस प्रति में आवाज़ उपलब्ध नहीं है। पाठ पढ़ें।'
+                  : 'Read the story by text. / कहानी का पाठ पढ़ें।',
+            ),
           ],
         ),
       ),
@@ -396,43 +404,57 @@ class _ReadingHomeState extends State<ReadingHome> {
     return Semantics(
       identifier: 'lift-grip-$side',
       label: side == 0 ? 'Left grip' : 'Right grip',
-      child: Listener(
-        key: ValueKey('grip-$side'),
+      child: RawGestureDetector(
+        // The grips, not the surrounding scroll view, own pointers that start
+        // on an enabled grip. Raw pointer IDs still determine the two-hand gate.
         behavior: HitTestBehavior.opaque,
-        onPointerDown: (e) => down(side, e),
-        onPointerMove: drag,
-        onPointerUp: up,
-        onPointerCancel: up,
-        child: Transform.translate(
-          offset: Offset(
-            0,
-            reduceMotion ? 0 : -(amount / 4).clamp(0, 12).toDouble(),
-          ),
-          child: Container(
-            width: 60,
-            height: 68,
-            decoration: BoxDecoration(
-              color: enabled ? SilkColors.zari : SilkColors.deep,
-              border: Border.all(color: SilkColors.zari, width: 2),
-              borderRadius: BorderRadius.circular(14),
+        excludeFromSemantics: true,
+        gestures: <Type, GestureRecognizerFactory>{
+          if (enabled)
+            EagerGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+                  () => EagerGestureRecognizer(),
+                  (_) {},
+                ),
+        },
+        child: Listener(
+          key: ValueKey('grip-$side'),
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) => down(side, e),
+          onPointerMove: drag,
+          onPointerUp: up,
+          onPointerCancel: up,
+          child: Transform.translate(
+            offset: Offset(
+              0,
+              reduceMotion ? 0 : -(amount / 4).clamp(0, 12).toDouble(),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.keyboard_arrow_up_rounded,
-                  size: 34,
-                  color: enabled ? SilkColors.ink : SilkColors.zari,
-                ),
-                Container(
-                  width: 26,
-                  height: 4,
-                  decoration: BoxDecoration(
+            child: Container(
+              width: 60,
+              height: 68,
+              decoration: BoxDecoration(
+                color: enabled ? SilkColors.zari : SilkColors.deep,
+                border: Border.all(color: SilkColors.zari, width: 2),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.keyboard_arrow_up_rounded,
+                    size: 34,
                     color: enabled ? SilkColors.ink : SilkColors.zari,
-                    borderRadius: BorderRadius.circular(4),
                   ),
-                ),
-              ],
+                  Container(
+                    width: 26,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: enabled ? SilkColors.ink : SilkColors.zari,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -442,12 +464,55 @@ class _ReadingHomeState extends State<ReadingHome> {
 
   Widget cover(ReadingReply value, double height) {
     final asking = value.phase == 'asking';
-    final compact = height < 650;
+    final compact =
+        height < 650 ||
+        (height < 850 && MediaQuery.textScalerOf(context).scale(1) > 1.1);
     final size = (MediaQuery.sizeOf(context).width * .145)
         .clamp(50.0, 66.0)
         .toDouble();
-    return SizedBox(
-      height: height,
+    // In a short SafeArea, fixed controls consume the viewport. Keep the
+    // entire opaque cloth in one scroll view instead of clipping its question.
+    final scrollWhole =
+        height < 500 || MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    final question = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'सवाल · QUESTION',
+          style: TextStyle(
+            color: SilkColors.zari,
+            fontSize: 14,
+            letterSpacing: 1.8,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (scrollWhole)
+          small('नीचे स्क्रॉल करें · Scroll for more', cloth: true),
+        gap(9),
+        Text(
+          value.turn?['question'] ?? '',
+          style: TextStyle(
+            fontFamily: 'NotoSansDevanagari',
+            color: SilkColors.paper,
+            fontSize: size,
+            height: 1.34,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        gap(14),
+        if (audioAvailable)
+          button(
+            'listen-question',
+            'सवाल सुनें · Listen to question',
+            () => listen('question'),
+            cloth: true,
+            secondary: true,
+          )
+        else
+          small(noAudio, cloth: true),
+      ],
+    );
+    final cloth = SizedBox(
       width: double.infinity,
       child: CustomPaint(
         key: const ValueKey('opaque-cloth'),
@@ -480,47 +545,15 @@ class _ReadingHomeState extends State<ReadingHome> {
                 ],
               ),
               gap(compact ? 6 : 12),
-              Expanded(
-                child: SingleChildScrollView(
-                  key: ValueKey('question-${value.turnId}:${value.phase}'),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'सवाल · QUESTION',
-                        style: TextStyle(
-                          color: SilkColors.zari,
-                          fontSize: 14,
-                          letterSpacing: 1.8,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      gap(9),
-                      Text(
-                        value.turn?['question'] ?? '',
-                        style: TextStyle(
-                          fontFamily: 'NotoSansDevanagari',
-                          color: SilkColors.paper,
-                          fontSize: size,
-                          height: 1.34,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      gap(14),
-                      if (audioAvailable)
-                        button(
-                          'listen-question',
-                          'सवाल सुनें · Listen to question',
-                          () => listen('question'),
-                          cloth: true,
-                          secondary: true,
-                        )
-                      else
-                        small(noAudio, cloth: true),
-                    ],
+              if (scrollWhole)
+                question
+              else
+                Expanded(
+                  child: SingleChildScrollView(
+                    key: ValueKey('question-${value.turnId}:${value.phase}'),
+                    child: question,
                   ),
                 ),
-              ),
               gap(compact ? 4 : 12),
               if (asking) ...[
                 button(
@@ -614,6 +647,15 @@ class _ReadingHomeState extends State<ReadingHome> {
             ],
           ),
         ),
+      ),
+    );
+    if (!scrollWhole) return SizedBox(height: height, child: cloth);
+    return SingleChildScrollView(
+      key: const ValueKey('scrollable-cloth'),
+      controller: scroll,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: height),
+        child: cloth,
       ),
     );
   }
@@ -721,7 +763,7 @@ class _ReadingHomeState extends State<ReadingHome> {
               )
             else
               small(noAudio),
-            errorNote(),
+            if (!deleteError) errorNote(),
             gap(16),
             button(
               'next',
@@ -745,6 +787,7 @@ class _ReadingHomeState extends State<ReadingHome> {
               secondary: true,
             ),
             gap(11),
+            if (deleteError) errorNote(),
             button(
               'end-session',
               'समाप्त करें और मिटाएँ · End and delete session',
@@ -777,6 +820,7 @@ class _ReadingHomeState extends State<ReadingHome> {
           style: TextStyle(fontSize: 23, color: SilkColors.deep),
         ),
         gap(30),
+        errorNote(),
         button('finish', 'नई कहानी · Another story', finish),
       ],
     ),

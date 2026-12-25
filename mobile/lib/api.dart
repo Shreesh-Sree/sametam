@@ -73,6 +73,15 @@ class ReadingApi {
     }
     return response.bodyBytes;
   }
-  Future<void> delete(ReadingReply session) async { await client.delete(_uri('/sessions/${session.sessionId}')); }
+  Future<void> delete(ReadingReply session) async {
+    final response = await client
+        .delete(_uri('/sessions/${session.sessionId}'))
+        .timeout(const Duration(seconds: 10));
+    // The gateway returns 204 for a successful idempotent deletion; 404 means
+    // the exact session is already absent. Other errors must retain the session.
+    if (![200, 204, 404].contains(response.statusCode)) {
+      throw StateError('Session deletion unavailable');
+    }
+  }
   void dispose(){_pendingEvents.clear();client.close();}
 }

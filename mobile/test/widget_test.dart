@@ -14,8 +14,15 @@ const lift = 'साथ में उठाएँ / Lift together';
 const advance = 'आगे बढ़ें · Continue together';
 
 class Harness {
-  Harness({this.audio = false, this.failFirst = false, this.gate});
+  Harness({
+    this.audio = false,
+    this.failFirst = false,
+    this.gate,
+    this.deleteFailure,
+  });
   final bool audio, failFirst;
+  final String? deleteFailure;
+  int deletes = 0;
   final Completer<void>? gate;
   final List<String> requests = [], answerIds = [];
   int position = 1;
@@ -25,6 +32,16 @@ class Harness {
     client: MockClient((req) async {
       final path = req.url.path;
       requests.add(path);
+      if (req.method == 'DELETE') {
+        deletes++;
+        if (deletes == 1 && deleteFailure == 'http')
+          return http.Response('{}', 502);
+        if (deletes == 1 && deleteFailure == 'transport')
+          throw http.ClientException('Offline');
+        // A lost transport reply may mean the idempotent deletion already
+        // succeeded, so retry can legitimately report the session absent.
+        return http.Response('', deleteFailure == 'transport' ? 404 : 204);
+      }
       if (path.endsWith('/health'))
         return http.Response(
           jsonEncode({'fixture_audio_available': audio}),
@@ -276,22 +293,226 @@ void main() {
     expect(t.takeException(), isNull);
     h.api.dispose();
   });
-  testWidgets('complete separately supplied audio set offers playback controls', (t) async {
-    viewport(t);
-    final h = Harness(audio: true);
+  testWidgets(
+    '568x320 landscape with safe insets keeps whole cloth navigable',
+    (t) async {
+      viewport(t, size: const Size(568, 320));
+      t.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+      t.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
+      addTearDown(t.view.resetPadding);
+      addTearDown(t.view.resetViewPadding);
+      final h = Harness();
+      await t.pumpWidget(ReadingApp(previewApi: h.api));
+      await tapText(t, sample);
+      expect(t.takeException(), isNull);
+      final cloth = find.byKey(const ValueKey('scrollable-cloth'));
+      expect(cloth, findsOneWidget);
+      final q = find.text('मीना ने कितने बीज बोए?');
+      final scrollable = find.descendant(
+        of: cloth,
+        matching: find.byType(Scrollable),
+      );
+      expect(
+        t.state<ScrollableState>(scrollable).position.maxScrollExtent,
+        greaterThan(0),
+      );
+      await Scrollable.ensureVisible(t.element(q), alignment: 0);
+      await t.pumpAndSettle();
+      expect(t.getRect(q).top, inInclusiveRange(23.0, 296.0));
+      await Scrollable.ensureVisible(t.element(q), alignment: 1);
+      await t.pumpAndSettle();
+      expect(t.getRect(q).bottom, inInclusiveRange(24.0, 297.0));
+      expect(find.byKey(const ValueKey('source-line')), findsNothing);
+      expect(find.text('மீனா மூன்று விதைகளை நட்டாள்.'), findsNothing);
+      await tapText(t, manual);
+      expect(find.byKey(const ValueKey('source-line')), findsNothing);
+      await tapText(t, lift);
+      expect(h.answerIds, hasLength(1));
+      expect(find.text('மீனா மூன்று விதைகளை நட்டாள்.'), findsOneWidget);
+      await tapText(t, 'समाप्त करें और मिटाएँ · End and delete session');
+      expect(h.deletes, 1);
+      expect(find.text(sample), findsOneWidget);
+      expect(t.takeException(), isNull);
+      h.api.dispose();
+    },
+  );
+  for (final size in [
+    const Size(390, 844),
+    const Size(568, 320),
+    const Size(844, 390),
+  ]) {
+    for (final scale in [1.0, 1.3, 2.0]) {
+      testWidgets(
+        'two touch arbitration at $size scale $scale, no single-finger reveal',
+        (t) async {
+          viewport(t, size: size);
+          if (size.width > size.height) {
+            t.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+            t.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
+            addTearDown(t.view.resetPadding);
+            addTearDown(t.view.resetViewPadding);
+          }
+          t.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+          final gate = Completer<void>(), h = Harness(gate: gate);
+          await t.pumpWidget(ReadingApp(previewApi: h.api));
+          await tapText(t, sample);
+          await tapText(t, manual);
+          final left = find.byKey(const ValueKey('grip-0')),
+              right = find.byKey(const ValueKey('grip-1'));
+          await t.ensureVisible(left);
+          await t.pumpAndSettle();
+          expect(left.hitTestable(), findsOneWidget);
+          expect(right.hitTestable(), findsOneWidget);
+          final whole = find.byKey(const ValueKey('scrollable-cloth'));
+          if (whole.evaluate().isNotEmpty) {
+            final sv = find.descendant(
+              of: whole,
+              matching: find.byType(Scrollable),
+            );
+            final position = t.state<ScrollableState>(sv).position;
+            final before = position.pixels;
+            // Start on cloth beside, not inside, the grip's hit target.
+            await t.dragFrom(
+              Offset(t.getRect(whole).left + 5, t.getCenter(left).dy),
+              Offset(0, before > 50 ? 45 : -45),
+            );
+            await t.pumpAndSettle();
+            expect((position.pixels - before).abs(), greaterThan(1));
+            expect(h.answerIds, isEmpty);
+            await t.ensureVisible(left);
+            await t.pumpAndSettle();
+          }
+
+          final first = await t.startGesture(t.getCenter(left), pointer: 11);
+          await first.moveBy(const Offset(0, -32));
+          await t.pump();
+          expect(h.answerIds, isEmpty);
+          expect(find.byKey(const ValueKey('source-line')), findsNothing);
+          await first.up();
+          await t.pumpAndSettle();
+          await t.ensureVisible(left);
+          await t.pumpAndSettle();
+          final a = await t.startGesture(t.getCenter(left), pointer: 12);
+          final b = await t.startGesture(t.getCenter(right), pointer: 21);
+          await a.moveBy(const Offset(0, -32));
+          await t.pump();
+          expect(h.answerIds, isEmpty);
+          await a.cancel();
+          await b.moveBy(const Offset(0, -34));
+          await b.up();
+          await t.pumpAndSettle();
+          expect(h.answerIds, isEmpty);
+          expect(find.byKey(const ValueKey('source-line')), findsNothing);
+          await t.ensureVisible(left);
+          await t.pumpAndSettle();
+          final c = await t.startGesture(t.getCenter(left), pointer: 15);
+          final d = await t.startGesture(t.getCenter(right), pointer: 25);
+          await c.moveBy(const Offset(0, -32));
+          await t.pump();
+          expect(h.answerIds, isEmpty);
+          await d.moveBy(const Offset(0, -32));
+          await t.pump();
+          expect(h.answerIds, hasLength(1));
+          expect(find.byKey(const ValueKey('source-line')), findsNothing);
+          await c.moveBy(const Offset(0, -20));
+          await d.moveBy(const Offset(0, -20));
+          await t.pump();
+          expect(h.answerIds, hasLength(1));
+          await c.up();
+          await d.up();
+          gate.complete();
+          await t.pumpAndSettle();
+          expect(find.byKey(const ValueKey('source-line')), findsOneWidget);
+          expect(h.answerIds, hasLength(1));
+          expect(t.takeException(), isNull);
+          h.api.dispose();
+        },
+      );
+    }
+  }
+  testWidgets('failed reveal deletion shows retry adjacent to end button', (
+    t,
+  ) async {
+    viewport(t, size: const Size(568, 320));
+    final h = Harness(deleteFailure: 'http');
     await t.pumpWidget(ReadingApp(previewApi: h.api));
-    await t.pumpAndSettle();
-    expect(find.textContaining('Prepared speech is available in this copy'), findsOneWidget);
-    expect(find.textContaining('No speech clips in this copy'), findsNothing);
     await tapText(t, sample);
-    expect(find.text('सवाल सुनें · Listen to question'), findsOneWidget);
-    expect(
-      find.textContaining('Audio is unavailable in this copy'),
-      findsNothing,
-    );
     await tapText(t, manual);
     await tapText(t, lift);
-    expect(find.text('पन्ना सुनें · Hear the page'), findsOneWidget);
+    final end = 'समाप्त करें और मिटाएँ · End and delete session';
+    await tapText(t, end);
+    expect(h.deletes, 1);
+    final note = find.textContaining('Please try again');
+    expect(note, findsOneWidget);
+    expect(note.hitTestable(), findsOneWidget);
+    expect(t.getRect(note).top, greaterThanOrEqualTo(0));
+    expect(
+      t.getRect(find.text(end)).top - t.getRect(note).bottom,
+      lessThanOrEqualTo(35),
+    );
+    expect(
+      t.getRect(note).bottom,
+      lessThanOrEqualTo(t.getRect(find.text(end)).top),
+    );
+    expect(find.byKey(const ValueKey('source-line')), findsOneWidget);
+    await tapText(t, end);
+    expect(h.deletes, 2);
+    expect(h.requests.where((p) => p.endsWith('/sessions')), hasLength(1));
+    expect(find.text(sample), findsOneWidget);
     h.api.dispose();
   });
+  for (final failure in ['http', 'transport']) {
+    testWidgets(
+      'completion delete $failure failure stays visible and retry succeeds',
+      (t) async {
+        viewport(t);
+        final h = Harness(deleteFailure: failure);
+        await t.pumpWidget(ReadingApp(previewApi: h.api));
+        await tapText(t, sample);
+        for (int n = 0; n < 3; n++) {
+          await tapText(t, manual);
+          await tapText(t, lift);
+          await tapText(t, advance);
+        }
+        final done = 'नई कहानी · Another story';
+        await tapText(t, done);
+        expect(h.deletes, 1);
+        expect(h.requests.where((p) => p.endsWith('/sessions')), hasLength(1));
+        expect(find.text(done), findsOneWidget);
+        expect(find.textContaining('Please try again'), findsOneWidget);
+        expect(find.text(sample), findsNothing);
+        await tapText(t, done);
+        expect(h.deletes, 2);
+        expect(h.requests.where((p) => p.endsWith('/sessions')), hasLength(1));
+        expect(find.text(sample), findsOneWidget);
+        expect(find.textContaining('Please try again'), findsNothing);
+        h.api.dispose();
+      },
+    );
+  }
+  testWidgets(
+    'complete separately supplied audio set offers playback controls',
+    (t) async {
+      viewport(t);
+      final h = Harness(audio: true);
+      await t.pumpWidget(ReadingApp(previewApi: h.api));
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('Prepared speech is available in this copy'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('No speech clips in this copy'), findsNothing);
+      await tapText(t, sample);
+      expect(find.text('सवाल सुनें · Listen to question'), findsOneWidget);
+      expect(
+        find.textContaining('Audio is unavailable in this copy'),
+        findsNothing,
+      );
+      await tapText(t, manual);
+      await tapText(t, lift);
+      expect(find.text('पन्ना सुनें · Hear the page'), findsOneWidget);
+      h.api.dispose();
+    },
+  );
 }
