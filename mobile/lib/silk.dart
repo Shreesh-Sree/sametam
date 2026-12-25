@@ -14,8 +14,8 @@ abstract final class SilkColors {
 }
 
 class SilkPainter extends CustomPainter {
-  const SilkPainter({this.fold = 0});
-  final double fold;
+  const SilkPainter({this.fold = 0, this.leftLift = 0, this.rightLift = 0});
+  final double fold, leftLift, rightLift;
   @override
   void paint(Canvas c, Size size) {
     final w = size.width, h = size.height;
@@ -39,23 +39,36 @@ class SilkPainter extends CustomPainter {
         );
       }
     }
-    final border = math.min(31.0, h * .34),
-        y = h - border,
-        tooth = math.min(13.0, border * .55);
-    final band = Path()..moveTo(0, y), stitch = Path()..moveTo(0, y);
+    final border = math.min(31.0, h * .34);
+    final tooth = math.min(13.0, border * .55);
+    // The lifted hem moves over an opaque silk backing, never the answer.
+    double rise(double x) => (leftLift * (1 - x / w) + rightLift * x / w)
+        .clamp(0.0, math.min(48.0, h / 7))
+        .toDouble();
+    double hem(double x) => h - rise(x);
+    double seam(double x) => hem(x) - border;
+    final band = Path()..moveTo(0, seam(0));
+    final stitch = Path()..moveTo(0, seam(0));
     for (int i = 0; i < 13; i++) {
-      final x = w * i / 13, next = w * (i + 1) / 13;
+      final x = w * i / 13, next = w * (i + 1) / 13, mid = (x + next) / 2;
       band
-        ..lineTo((x + next) / 2, y - tooth)
-        ..lineTo(next, y);
+        ..lineTo(mid, seam(mid) - tooth)
+        ..lineTo(next, seam(next));
       stitch
-        ..lineTo((x + next) / 2, y - tooth)
-        ..lineTo(next, y);
+        ..lineTo(mid, seam(mid) - tooth)
+        ..lineTo(next, seam(next));
     }
     band
+      ..lineTo(w, hem(w))
+      ..lineTo(0, hem(0))
+      ..close();
+    final backing = Path()
+      ..moveTo(0, hem(0))
+      ..lineTo(w, hem(w))
       ..lineTo(w, h)
       ..lineTo(0, h)
       ..close();
+    c.drawPath(backing, Paint()..color = SilkColors.deep);
     c.drawPath(band, Paint()..color = SilkColors.pink);
     c.drawPath(
       stitch,
@@ -66,8 +79,8 @@ class SilkPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
     c.drawLine(
-      Offset(0, h - 4),
-      Offset(w, h - 4),
+      Offset(0, hem(0) - 4),
+      Offset(w, hem(w) - 4),
       Paint()
         ..color = SilkColors.zari
         ..strokeWidth = 1.5,
@@ -75,7 +88,60 @@ class SilkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant SilkPainter old) => old.fold != fold;
+  bool shouldRepaint(covariant SilkPainter old) =>
+      old.fold != fold ||
+      old.leftLift != leftLift ||
+      old.rightLift != rightLift;
+}
+
+/// Decorative botanical paper motif, not a picture of any answer or event.
+/// It is presented only beside the server-verified evidence line.
+class GardenPageArt extends CustomPainter {
+  const GardenPageArt();
+  @override
+  void paint(Canvas c, Size size) {
+    final w = size.width, h = size.height;
+    c.drawRect(Offset.zero & size, Paint()..color = SilkColors.paper);
+    final pale = Paint()..color = SilkColors.silk.withValues(alpha: .12);
+    final leaf = Path()
+      ..moveTo(0, h * .83)
+      ..cubicTo(w * .14, h * .18, w * .48, h * .04, w * .72, 0)
+      ..cubicTo(w * .61, h * .63, w * .35, h * .95, 0, h)
+      ..close();
+    c.drawPath(leaf, pale);
+    final canopy = Path()
+      ..moveTo(w, h * .15)
+      ..cubicTo(w * .80, h * .07, w * .63, h * .34, w * .53, h)
+      ..lineTo(w, h)
+      ..close();
+    c.drawPath(canopy, Paint()..color = SilkColors.deep.withValues(alpha: .16));
+    final ink = Paint()
+      ..color = SilkColors.silk
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.7;
+    c.drawPath(
+      Path()
+        ..moveTo(0, h * .93)
+        ..cubicTo(w * .25, h * .65, w * .40, h * .38, w * .72, 0),
+      ink,
+    );
+    c.drawPath(
+      Path()
+        ..moveTo(w * .53, h)
+        ..cubicTo(w * .65, h * .48, w * .8, h * .29, w, h * .15),
+      ink,
+    );
+    c.drawLine(
+      Offset(0, h - 2),
+      Offset(w, h - 2),
+      Paint()
+        ..color = SilkColors.zari
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant GardenPageArt oldDelegate) => false;
 }
 
 class StitchPainter extends CustomPainter {

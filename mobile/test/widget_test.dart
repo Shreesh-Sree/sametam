@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_reading/api.dart';
 import 'package:shared_reading/main.dart';
+import 'package:shared_reading/silk.dart';
 
 const sample = 'नमूना कहानी · Try a sample';
 const manual = 'मैंने सवाल पढ़ लिया · I read the question';
@@ -18,6 +19,7 @@ class Harness {
     this.audio = false,
     this.failFirst = false,
     this.gate,
+    this.firstAnswerGate,
     this.question = 'मीना ने कितने बीज बोए?',
     this.deleteFailure,
   });
@@ -25,7 +27,7 @@ class Harness {
   final String? deleteFailure;
   int deletes = 0;
   final String question;
-  final Completer<void>? gate;
+  final Completer<void>? gate, firstAnswerGate;
   final List<String> requests = [], answerIds = [];
   int position = 1;
   String phase = 'asking';
@@ -58,8 +60,10 @@ class Harness {
             break;
           case 'answered':
             answerIds.add(body['event_id']);
-            if (failFirst && answerIds.length == 1)
+            if (failFirst && answerIds.length == 1) {
+              if (firstAnswerGate != null) await firstAnswerGate!.future;
               return http.Response('{}', 502);
+            }
             if (gate != null) await gate!.future;
             phase = 'revealed';
             break;
@@ -147,6 +151,7 @@ void main() {
         expect(find.byKey(const ValueKey('opaque-cloth')), findsOneWidget);
         expect(find.text('மீனா மூன்று விதைகளை நட்டாள்.'), findsNothing);
         expect(find.byKey(const ValueKey('source-line')), findsNothing);
+        expect(find.byKey(const ValueKey('revealed-garden-art')), findsNothing);
         expect(
           find.textContaining('Audio is unavailable in this copy'),
           findsOneWidget,
@@ -157,6 +162,10 @@ void main() {
         expect(find.text('மீனா மூன்று விதைகளை நட்டாள்.'), findsOneWidget);
         expect(find.text('मीना ने तीन बीज बोए।'), findsOneWidget);
         expect(find.text('पन्ना सुनें · Hear the page'), findsNothing);
+        expect(
+          find.byKey(const ValueKey('revealed-garden-art')),
+          findsOneWidget,
+        );
         await tapText(t, advance);
       }
       expect(find.text('You read together today.'), findsOneWidget);
@@ -179,21 +188,39 @@ void main() {
       final second = await t.startGesture(t.getCenter(right), pointer: 22);
       await first.moveBy(const Offset(0, -30));
       await t.pump();
+      SilkPainter clothPainter() =>
+          t
+                  .widget<CustomPaint>(
+                    find.byKey(const ValueKey('opaque-cloth')),
+                  )
+                  .painter!
+              as SilkPainter;
+      expect(clothPainter().leftLift, greaterThan(0));
+      expect(clothPainter().rightLift, 0);
+      expect(find.text('आप / You'), findsOneWidget);
+      expect(find.text('बच्चा / Child'), findsOneWidget);
       expect(h.answerIds, isEmpty);
       await second.moveBy(const Offset(0, -30));
       await t.pump();
+      expect(clothPainter().rightLift, greaterThan(0));
       expect(h.answerIds.length, 1);
       expect(find.byKey(const ValueKey('opaque-cloth')), findsOneWidget);
       expect(find.byKey(const ValueKey('source-line')), findsNothing);
+      expect(find.byKey(const ValueKey('revealed-garden-art')), findsNothing);
       await first.moveBy(const Offset(0, -40));
       await second.moveBy(const Offset(0, -40));
       await t.pump();
       expect(h.answerIds.length, 1);
       await first.up();
       await second.up();
+      await t.pump();
+      expect(clothPainter().leftLift, greaterThan(0));
+      expect(clothPainter().rightLift, greaterThan(0));
+      expect(find.byKey(const ValueKey('revealed-garden-art')), findsNothing);
       gate.complete();
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('source-line')), findsOneWidget);
+      expect(find.byKey(const ValueKey('revealed-garden-art')), findsOneWidget);
       expect(h.answerIds.length, 1);
       h.api.dispose();
     },
@@ -222,11 +249,169 @@ void main() {
     await second.up();
     expect(h.answerIds, isEmpty);
     expect(find.byKey(const ValueKey('source-line')), findsNothing);
+    expect(find.byKey(const ValueKey('revealed-garden-art')), findsNothing);
     await tapText(t, lift);
     expect(h.answerIds.length, 1);
     expect(find.byKey(const ValueKey('source-line')), findsOneWidget);
+    expect(find.byKey(const ValueKey('revealed-garden-art')), findsOneWidget);
     h.api.dispose();
   });
+  for (final size in [
+    const Size(390, 844),
+    const Size(568, 320),
+    const Size(844, 390),
+  ]) {
+    testWidgets(
+      'delayed 502 releases both grips and new two-touch retries same ID at $size',
+      (t) async {
+        viewport(t, size: size);
+        final firstAnswer = Completer<void>(),
+            h = Harness(failFirst: true, firstAnswerGate: firstAnswer);
+        await t.pumpWidget(ReadingApp(previewApi: h.api));
+        await tapText(t, sample);
+        await tapText(t, manual);
+        final left = find.byKey(const ValueKey('grip-0')),
+            right = find.byKey(const ValueKey('grip-1'));
+        await t.ensureVisible(left);
+        await t.pumpAndSettle();
+        final a = await t.startGesture(t.getCenter(left), pointer: 31),
+            b = await t.startGesture(t.getCenter(right), pointer: 32);
+        await a.moveBy(const Offset(0, -32));
+        await t.pump();
+        expect(h.answerIds, isEmpty);
+        await b.moveBy(const Offset(0, -32));
+        await t.pump();
+        expect(h.answerIds, hasLength(1));
+        await a.up();
+        await b.up();
+        await t.pump(const Duration(seconds: 2));
+        expect(find.byKey(const ValueKey('source-line')), findsNothing);
+        expect(find.byKey(const ValueKey('revealed-garden-art')), findsNothing);
+        firstAnswer.complete();
+        await t.pumpAndSettle();
+        expect(find.textContaining('Please try again'), findsOneWidget);
+        expect(find.byKey(const ValueKey('source-line')), findsNothing);
+        await t.ensureVisible(left);
+        await t.pumpAndSettle();
+        final c = await t.startGesture(t.getCenter(left), pointer: 33),
+            d = await t.startGesture(t.getCenter(right), pointer: 34);
+        await c.moveBy(const Offset(0, -32));
+        await t.pump();
+        expect(h.answerIds, hasLength(1));
+        await d.moveBy(const Offset(0, -32));
+        await t.pump();
+        expect(h.answerIds, hasLength(2));
+        expect(h.answerIds[1], h.answerIds[0]);
+        await c.up();
+        await d.up();
+        await t.pumpAndSettle();
+        expect(find.byKey(const ValueKey('source-line')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('revealed-garden-art')),
+          findsOneWidget,
+        );
+        expect(h.answerIds, hasLength(2));
+        expect(t.takeException(), isNull);
+        h.api.dispose();
+      },
+    );
+  }
+  for (final size in [const Size(568, 320), const Size(844, 390)]) {
+    testWidgets(
+      '200% reveal failure keeps retry visible after layout at $size',
+      (t) async {
+        viewport(t, size: size);
+        t.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+        t.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
+        addTearDown(t.view.resetPadding);
+        addTearDown(t.view.resetViewPadding);
+        t.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        final h = Harness(deleteFailure: 'http');
+        await t.pumpWidget(ReadingApp(previewApi: h.api));
+        await tapText(t, sample);
+        await tapText(t, manual);
+        await tapText(t, lift);
+        final end = 'समाप्त करें और मिटाएँ · End and delete session';
+        await tapText(t, end);
+        expect(h.deletes, 1);
+        final note = find.textContaining('Please try again');
+        expect(note, findsOneWidget);
+        expect(t.getRect(note).top, greaterThanOrEqualTo(23));
+        expect(t.getRect(note).bottom, lessThanOrEqualTo(size.height - 23));
+        expect(
+          t.getRect(find.text(end)).bottom,
+          lessThanOrEqualTo(size.height - 23),
+        );
+        expect(find.byKey(const ValueKey('source-line')), findsOneWidget);
+        await tapText(t, end);
+        expect(h.deletes, 2);
+        expect(find.text(sample), findsOneWidget);
+        expect(t.takeException(), isNull);
+        h.api.dispose();
+      },
+    );
+  }
+  for (final size in [const Size(568, 320), const Size(844, 390)]) {
+    testWidgets(
+      '200% failed reveal keeps error and both grip retry controls visible at $size',
+      (t) async {
+        viewport(t, size: size);
+        t.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+        t.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
+        addTearDown(t.view.resetPadding);
+        addTearDown(t.view.resetViewPadding);
+        t.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        final firstAnswer = Completer<void>(),
+            h = Harness(failFirst: true, firstAnswerGate: firstAnswer);
+        await t.pumpWidget(ReadingApp(previewApi: h.api));
+        await tapText(t, sample);
+        await tapText(t, manual);
+        final left = find.byKey(const ValueKey('grip-0')),
+            right = find.byKey(const ValueKey('grip-1'));
+        await t.ensureVisible(left);
+        await t.pumpAndSettle();
+        final a = await t.startGesture(t.getCenter(left), pointer: 41),
+            b = await t.startGesture(t.getCenter(right), pointer: 42);
+        await a.moveBy(const Offset(0, -32));
+        await t.pump();
+        expect(h.answerIds, isEmpty);
+        await b.moveBy(const Offset(0, -32));
+        await t.pump();
+        expect(h.answerIds, hasLength(1));
+        await a.up();
+        await b.up();
+        await t.pump(const Duration(seconds: 2));
+        expect(find.byKey(const ValueKey('source-line')), findsNothing);
+        firstAnswer.complete();
+        await t.pumpAndSettle();
+        final note = find.textContaining('Please try again');
+        expect(note, findsOneWidget);
+        expect(t.getRect(note).top, greaterThanOrEqualTo(23));
+        expect(t.getRect(note).bottom, lessThanOrEqualTo(size.height - 23));
+        expect(left.hitTestable(), findsOneWidget);
+        expect(right.hitTestable(), findsOneWidget);
+        expect(find.text(lift).hitTestable(), findsOneWidget);
+        expect(find.byKey(const ValueKey('source-line')), findsNothing);
+        final c = await t.startGesture(t.getCenter(left), pointer: 43),
+            d = await t.startGesture(t.getCenter(right), pointer: 44);
+        await c.moveBy(const Offset(0, -32));
+        await t.pump();
+        expect(h.answerIds, hasLength(1));
+        await d.moveBy(const Offset(0, -32));
+        await t.pump();
+        await c.up();
+        await d.up();
+        await t.pumpAndSettle();
+        expect(h.answerIds, hasLength(2));
+        expect(h.answerIds.first, h.answerIds.last);
+        expect(find.byKey(const ValueKey('source-line')), findsOneWidget);
+        expect(t.takeException(), isNull);
+        h.api.dispose();
+      },
+    );
+  }
   testWidgets('failed lift stays covered; retry preserves event identity', (
     t,
   ) async {
@@ -239,10 +424,12 @@ void main() {
     expect(find.textContaining('Please try again.'), findsOneWidget);
     expect(find.byKey(const ValueKey('opaque-cloth')), findsOneWidget);
     expect(find.byKey(const ValueKey('source-line')), findsNothing);
+    expect(find.byKey(const ValueKey('revealed-garden-art')), findsNothing);
     await tapText(t, lift);
     expect(h.answerIds.length, 2);
     expect(h.answerIds[0], h.answerIds[1]);
     expect(find.byKey(const ValueKey('source-line')), findsOneWidget);
+    expect(find.byKey(const ValueKey('revealed-garden-art')), findsOneWidget);
     h.api.dispose();
   });
   testWidgets(
@@ -279,6 +466,7 @@ void main() {
       expect(t.getRect(find.text(lift)).bottom, lessThan(568));
       await tapText(t, lift);
       expect(find.byKey(const ValueKey('source-line')), findsOneWidget);
+      expect(find.byKey(const ValueKey('revealed-garden-art')), findsOneWidget);
       expect(t.takeException(), isNull);
       h.api.dispose();
     },
@@ -293,6 +481,7 @@ void main() {
     expect(t.getRect(find.text(lift)).bottom, lessThan(1024));
     await tapText(t, lift);
     expect(find.byKey(const ValueKey('source-line')), findsOneWidget);
+    expect(find.byKey(const ValueKey('revealed-garden-art')), findsOneWidget);
     expect(t.takeException(), isNull);
     h.api.dispose();
   });
@@ -331,6 +520,7 @@ void main() {
         );
         expect(find.byKey(const ValueKey('opaque-cloth')), findsOneWidget);
         expect(find.byKey(const ValueKey('source-line')), findsNothing);
+        expect(find.byKey(const ValueKey('revealed-garden-art')), findsNothing);
         expect(find.bySemanticsLabel('Left grip'), findsNothing);
         expect(find.bySemanticsLabel('Right grip'), findsNothing);
         await tapText(t, manual);
@@ -342,10 +532,15 @@ void main() {
         expect(h.answerIds, hasLength(1));
         expect(find.byKey(const ValueKey('opaque-cloth')), findsOneWidget);
         expect(find.byKey(const ValueKey('source-line')), findsNothing);
+        expect(find.byKey(const ValueKey('revealed-garden-art')), findsNothing);
         expect(find.text('மீனா மூன்று விதைகளை நட்டாள்.'), findsNothing);
         gate.complete();
         await t.pumpAndSettle();
         expect(find.byKey(const ValueKey('source-line')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('revealed-garden-art')),
+          findsOneWidget,
+        );
         await tapText(t, advance);
         expect(h.position, 2);
         await tapText(t, manual);
