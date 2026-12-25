@@ -144,9 +144,9 @@ const _copy = <String, List<String>>{
     'ஒலிவாங்கி இல்லை. பதிவு இல்லை. மதிப்பீடு இல்லை.',
   ],
   'noActive': [
-    'No story is open here. End and delete confirms deletion during a story. If creation was unconfirmed, the session may remain until it expires (30 minutes).',
-    'यहाँ कोई कहानी खुली नहीं है। कहानी के दौरान सत्र समाप्त करके मिटा सकते हैं। यदि सत्र बनना पुष्ट नहीं हुआ, तो वह 30 मिनट तक रह सकता है।',
-    'இங்கு கதை திறக்கப்படவில்லை. கதையில் அமர்வை முடித்து நீக்கலாம். அமர்வு உருவானது உறுதியாகவில்லை என்றால் 30 நிமிடங்கள் வரை இருக்கலாம்.',
+    'No story is open here. End and delete confirms deletion during a story. If creation was unconfirmed, access expires after 30 minutes of inactivity; cleanup follows.',
+    'यहाँ कोई कहानी खुली नहीं है। कहानी के दौरान सत्र समाप्त करके मिटा सकते हैं। यदि सत्र बनना पुष्ट नहीं हुआ, तो 30 मिनट की निष्क्रियता के बाद उस तक पहुँच समाप्त होती है; उसके बाद सफ़ाई होती है।',
+    'இங்கு கதை திறக்கப்படவில்லை. கதையில் அமர்வை முடித்து நீக்கலாம். அமர்வு உருவானது உறுதியாகவில்லை என்றால், 30 நிமிடச் செயலின்மைக்குப் பிறகு அதை அணுக முடியாது; பின்னர் சுத்தம் செய்யப்படும்.',
   ],
   'endGuest': [
     'End guest preview',

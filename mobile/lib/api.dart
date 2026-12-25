@@ -129,18 +129,20 @@ class ReadingApi {
         'page_lang': 'ta-IN',
         'parent_lang': 'hi-IN',
       }),
-      lateReply: (response) async {
-        final session = _reply(response);
-        // DELETE is idempotent; retry once, then rely on the server TTL.
-        for (var attempt = 0; attempt < 2; attempt++) {
-          try {
-            await delete(session);
-            return;
-          } catch (_) {}
-        }
-      },
+      lateReply: (response) => retireAbandoned(_reply(response)),
     ),
   );
+
+  /// Shared by timeout-race and detached-reader cleanup. If the connection
+  /// is closed or deletion cannot be confirmed, server expiry is the fallback.
+  Future<void> retireAbandoned(ReadingReply session) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        await delete(session);
+        return;
+      } catch (_) {}
+    }
+  }
 
   Future<ReadingReply> current(ReadingReply session) async => _reply(
     await _request(
@@ -153,6 +155,7 @@ class ReadingApi {
     ReadingReply session,
     String kind, {
     String? eventId,
+    bool Function()? shouldContinue,
   }) async {
     final key = '${session.sessionId}:${session.turnId}:$kind';
     final id =
@@ -163,6 +166,10 @@ class ReadingApi {
       'kind': kind,
     });
     for (var attempt = 0; attempt < 2; attempt++) {
+      if (shouldContinue != null && !shouldContinue()) {
+        _pendingEvents.remove(key);
+        throw StateError('Reader no longer active');
+      }
       try {
         final response = await _request(
           'POST',
@@ -170,6 +177,10 @@ class ReadingApi {
           const Duration(seconds: 10),
           body: body,
         );
+        if (shouldContinue != null && !shouldContinue()) {
+          _pendingEvents.remove(key);
+          throw StateError('Reader no longer active');
+        }
         final result = response.statusCode == 409
             ? await current(session)
             : _reply(response);

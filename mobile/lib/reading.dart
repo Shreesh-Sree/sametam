@@ -23,8 +23,9 @@ class ReadingApp extends StatelessWidget {
       useMaterial3: true,
       visualDensity: VisualDensity.standard,
       scaffoldBackgroundColor: SilkColors.canvas,
-      colorScheme: ColorScheme.fromSeed(seedColor: SilkColors.silk)
-          .copyWith(primary: SilkColors.deep, onPrimary: SilkColors.paper),
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: SilkColors.silk,
+      ).copyWith(primary: SilkColors.deep, onPrimary: SilkColors.paper),
       fontFamily: 'NotoSans',
       fontFamilyFallback: const ['NotoSansDevanagari', 'NotoSansTamil'],
     ),
@@ -69,6 +70,9 @@ class _ReadingHomeState extends State<ReadingHome> {
   ReadingReply? session;
   String? error;
   bool deleteError = false;
+  int _generation = 0;
+  bool _active(int generation, ReadingReply? expected) =>
+      mounted && generation == _generation && identical(session, expected);
   bool get waiting => session?.phase == 'waiting';
   bool get reduceMotion =>
       MediaQuery.disableAnimationsOf(context) ||
@@ -100,6 +104,7 @@ class _ReadingHomeState extends State<ReadingHome> {
 
   @override
   void dispose() {
+    ++_generation;
     scroll.dispose();
     // Detached cleanup cannot block navigation; avoid surfacing a plugin
     // teardown failure as an unhandled asynchronous error.
@@ -119,35 +124,44 @@ class _ReadingHomeState extends State<ReadingHome> {
   }
 
   Future<void> action(
-    Future<void> Function() task, {
+    Future<void> Function(int generation) task, {
     bool deleting = false,
   }) async {
-    if (busy) return;
+    if (!mounted || busy) return;
+    final generation = ++_generation;
     setState(() {
       busy = true;
       error = null;
       deleteError = false;
     });
     try {
-      await task();
+      await task(generation);
     } catch (_) {
-      if (mounted)
+      if (mounted && generation == _generation)
         setState(() {
           error = 'अभी यह काम नहीं हुआ। फिर कोशिश करें। / Please try again.';
           if (session == null) {
             error =
-                '$error Creation was not confirmed; an abandoned session may remain until expiry (30 minutes).';
+                '$error Creation was not confirmed. Access expires after 30 minutes of inactivity; cleanup follows.';
           }
           deleteError = deleting;
         });
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted && generation == _generation) setState(() => busy = false);
     }
   }
 
-  Future<void> startFixture() => action(() async {
+  Future<void> startFixture() => action((generation) async {
+    final previous = session;
     final hasAudio = await api.fixtureAudioAvailable();
+    if (!_active(generation, previous)) return;
     final value = await api.fixture();
+    if (!_active(generation, previous)) {
+      // A shared client may still be alive after navigation. Never adopt the
+      // returned session; retire it if possible, otherwise server expiry applies.
+      await api.retireAbandoned(value);
+      return;
+    }
     if (mounted) {
       resetScroll();
       setState(() {
@@ -158,10 +172,15 @@ class _ReadingHomeState extends State<ReadingHome> {
       });
     }
   });
-  Future<void> move(String kind) => action(() async {
+  Future<void> move(String kind) => action((generation) async {
     final old = session;
     if (old == null || kind == 'answered' && old.phase != 'waiting') return;
-    final value = await api.event(old, kind);
+    final value = await api.event(
+      old,
+      kind,
+      shouldContinue: () => _active(generation, old),
+    );
+    if (!_active(generation, old)) return;
     if (kind == 'answered') {
       final quote = value.reveal?['source_quote'],
           meaning = value.reveal?['evidence'];
@@ -185,10 +204,11 @@ class _ReadingHomeState extends State<ReadingHome> {
       });
     }
   });
-  Future<void> listen(String kind) => action(() async {
+  Future<void> listen(String kind) => action((generation) async {
     final old = session;
     if (old == null || !audioAvailable) return;
     final bytes = await api.audio(old, kind);
+    if (!_active(generation, old)) return;
     final clip = widget.previewPlayback?.call() ?? createPlayback();
     playback = clip;
     try {
@@ -203,14 +223,22 @@ class _ReadingHomeState extends State<ReadingHome> {
       await clip.retire().timeout(const Duration(seconds: 5));
       if (identical(playback, clip)) playback = null;
     }
+    // Retirement on widget disposal may also settle the completion future.
+    // Only an operation still owned by this mounted reader can advance it.
+    if (!_active(generation, old)) return;
     if (kind == 'question' && old.phase == 'asking') {
-      final value = await api.event(old, 'question_played');
-      if (mounted) setState(() => session = value);
+      final value = await api.event(
+        old,
+        'question_played',
+        shouldContinue: () => _active(generation, old),
+      );
+      if (_active(generation, old)) setState(() => session = value);
     }
   });
-  Future<void> finish() => action(() async {
+  Future<void> finish() => action((generation) async {
     final old = session;
     if (old != null) await api.delete(old);
+    if (!_active(generation, old)) return;
     if (audioAvailable) {
       // DELETE (or confirmed 404) is authoritative. Optional player
       // teardown cannot turn a confirmed deletion into an apparent failure
@@ -222,7 +250,7 @@ class _ReadingHomeState extends State<ReadingHome> {
         // Widget disposal still performs the normal player cleanup.
       }
     }
-    if (mounted) {
+    if (_active(generation, old)) {
       resetScroll();
       setState(() {
         session = null;
