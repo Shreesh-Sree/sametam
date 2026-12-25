@@ -18,11 +18,13 @@ class Harness {
     this.audio = false,
     this.failFirst = false,
     this.gate,
+    this.question = 'मीना ने कितने बीज बोए?',
     this.deleteFailure,
   });
   final bool audio, failFirst;
   final String? deleteFailure;
   int deletes = 0;
+  final String question;
   final Completer<void>? gate;
   final List<String> requests = [], answerIds = [];
   int position = 1;
@@ -42,6 +44,7 @@ class Harness {
         // succeeded, so retry can legitimately report the session absent.
         return http.Response('', deleteFailure == 'transport' ? 404 : 204);
       }
+
       if (path.endsWith('/health'))
         return http.Response(
           jsonEncode({'fixture_audio_available': audio}),
@@ -78,7 +81,7 @@ class Harness {
           if (phase != 'done')
             'turn': {
               'turn_id': 'turn-$position',
-              'question': 'मीना ने कितने बीज बोए?',
+              'question': question,
               'attempt': 0,
             },
           if (phase == 'revealed')
@@ -293,6 +296,76 @@ void main() {
     expect(t.takeException(), isNull);
     h.api.dispose();
   });
+  for (final size in [const Size(390, 844), const Size(320, 568)]) {
+    testWidgets(
+      '200% text: full question scrolls, all reading actions reachable at $size',
+      (t) async {
+        viewport(t, size: size);
+        t.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        final semantics = t.ensureSemantics();
+        final gate = Completer<void>(),
+            h = Harness(
+              gate: gate,
+              question: 'बारिश के बाद मीना ने क्या नहीं किया?',
+            );
+        await t.pumpWidget(ReadingApp(previewApi: h.api));
+        await tapText(t, sample);
+        final cloth = find.byKey(const ValueKey('scrollable-cloth'));
+        final question = find.text(h.question);
+        expect(cloth, findsOneWidget);
+        final scrollable = find.descendant(
+          of: cloth,
+          matching: find.byType(Scrollable),
+        );
+        final position = t.state<ScrollableState>(scrollable).position;
+        expect(position.maxScrollExtent, greaterThan(0));
+        await Scrollable.ensureVisible(t.element(question), alignment: 0);
+        await t.pumpAndSettle();
+        expect(t.getRect(question).top, inInclusiveRange(-1.0, size.height));
+        await Scrollable.ensureVisible(t.element(question), alignment: 1);
+        await t.pumpAndSettle();
+        expect(
+          t.getRect(question).bottom,
+          inInclusiveRange(0.0, size.height + 1),
+        );
+        expect(find.byKey(const ValueKey('opaque-cloth')), findsOneWidget);
+        expect(find.byKey(const ValueKey('source-line')), findsNothing);
+        expect(find.bySemanticsLabel('Left grip'), findsNothing);
+        expect(find.bySemanticsLabel('Right grip'), findsNothing);
+        await tapText(t, manual);
+        expect(h.phase, 'waiting');
+        expect(find.bySemanticsLabel(lift), findsOneWidget);
+        await t.ensureVisible(find.text(lift));
+        await t.tap(find.text(lift));
+        await t.pump();
+        expect(h.answerIds, hasLength(1));
+        expect(find.byKey(const ValueKey('opaque-cloth')), findsOneWidget);
+        expect(find.byKey(const ValueKey('source-line')), findsNothing);
+        expect(find.text('மீனா மூன்று விதைகளை நட்டாள்.'), findsNothing);
+        gate.complete();
+        await t.pumpAndSettle();
+        expect(find.byKey(const ValueKey('source-line')), findsOneWidget);
+        await tapText(t, advance);
+        expect(h.position, 2);
+        await tapText(t, manual);
+        final skip = find.text('छोड़ें · Skip');
+        await t.ensureVisible(skip);
+        await t.pumpAndSettle();
+        expect(skip.hitTestable(), findsOneWidget);
+        final delete = find.text('मिटाएँ / End & delete');
+        await t.ensureVisible(delete);
+        await t.pumpAndSettle();
+        expect(delete.hitTestable(), findsOneWidget);
+        await t.tap(delete);
+        await t.pumpAndSettle();
+        expect(find.text(sample), findsOneWidget);
+        expect(t.takeException(), isNull);
+        semantics.dispose();
+        h.api.dispose();
+      },
+    );
+  }
   testWidgets(
     '568x320 landscape with safe insets keeps whole cloth navigable',
     (t) async {

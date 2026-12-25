@@ -267,8 +267,6 @@ class _ReadingHomeState extends State<ReadingHome> {
     bool secondary = false,
   }) => Semantics(
     identifier: id,
-    button: true,
-    label: label,
     child: ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 60),
       child: secondary
@@ -440,7 +438,7 @@ class _ReadingHomeState extends State<ReadingHome> {
         .fold(0.0, (v, p) => p.lift);
     return Semantics(
       identifier: 'lift-grip-$side',
-      label: side == 0 ? 'Left grip' : 'Right grip',
+      excludeSemantics: true,
       child: RawGestureDetector(
         // The grips, not the surrounding scroll view, own pointers that start
         // on an enabled grip. Raw pointer IDs still determine the two-hand gate.
@@ -507,10 +505,10 @@ class _ReadingHomeState extends State<ReadingHome> {
     final size = (MediaQuery.sizeOf(context).width * .145)
         .clamp(50.0, 66.0)
         .toDouble();
-    // In a short SafeArea, fixed controls consume the viewport. Keep the
-    // entire opaque cloth in one scroll view instead of clipping its question.
+    // At high text scales, let the entire opaque cloth scroll rather than
+    // allocating the question whatever space remains after the large controls.
     final scrollWhole =
-        height < 500 || MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+        MediaQuery.textScalerOf(context).scale(1) >= 1.3 || height < 500;
     final question = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
