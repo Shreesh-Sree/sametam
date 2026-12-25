@@ -1,0 +1,31 @@
+name: shared_reading
+version: 0.1.0+1
+publish_to: none
+environment:
+  sdk: '>=3.11.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.4.0
+  audioplayers: ^6.8.1
+  uuid: ^4.5.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: NotoSans
+      fonts:
+        - asset: fonts/latin/NotoSans.ttf
+    - family: NotoSansDevanagari
+      fonts:
+        - asset: fonts/hindi/NotoSansDevanagari.ttf
+    - family: NotoSansTamil
+      fonts:
+        - asset: fonts/tamil/NotoSansTamil.ttf
+  assets:
+    - fonts/latin/OFL.txt
+    - fonts/hindi/OFL.txt
+    - fonts/tamil/OFL.txt
