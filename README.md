@@ -4,7 +4,7 @@ Sametam helps parents and children read together across school-language boundari
 
 ## Guest preview
 
-This credential-free, synthetic sample is a preview and not the live application. The source-only preview uses text and an in-memory Rust session engine. Speech clips are not included; compatible prepared audio can be played only if supplied separately and legitimately. No Sarvam API calls, sign-in, photo uploads, child recordings, analytics or user data collection are made by the preview. A live application would require authentication and separate operational, privacy and language-quality validation. The sample wording and AI-generated voice have not been independently reviewed by fluent speakers; do not use this preview for educational assessment.
+The login-first welcome screen marks Google sign-in unavailable in this build. The credential-free guest path is a synthetic preview, not the live application. It includes a prepared-story library and separate English/Hindi/Tamil navigation settings without changing the fixed Tamil story and Hindi prepared meaning. The source-only preview uses text and an in-memory Rust session engine. Speech clips are not included; compatible prepared audio can be played only if supplied separately and legitimately. No Sarvam API calls, sign-in, photo uploads, child recordings, analytics or user data collection are made by the preview. A live application would require authentication and separate operational, privacy and language-quality validation. The sample wording and AI-generated voice have not been independently reviewed by fluent speakers; do not use this preview for educational assessment.
 
 ### Reproduce locally
 
