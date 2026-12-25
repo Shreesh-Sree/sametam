@@ -62,7 +62,8 @@ class _ReadingHomeState extends State<ReadingHome> {
   bool? previewHasAudio;
   ReadingReply? session;
   String? error;
-  bool deleteError = false;
+  bool deleteError = false, answerError = false;
+  final deleteRetryKey = GlobalKey(), answerRetryKey = GlobalKey();
   bool get waiting => session?.phase == 'waiting';
   bool get reduceMotion =>
       MediaQuery.disableAnimationsOf(context) ||
@@ -112,25 +113,70 @@ class _ReadingHomeState extends State<ReadingHome> {
   Future<void> action(
     Future<void> Function() task, {
     bool deleting = false,
+    bool answering = false,
   }) async {
     if (busy) return;
     setState(() {
       busy = true;
       error = null;
       deleteError = false;
+      answerError = false;
     });
     try {
       await task();
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
+          // A response can fail after both grips were released while pending.
+          // Unlatch every pointer so a fresh gesture can retry the same API event.
+          clearGesture();
           error = 'अभी यह काम नहीं हुआ। फिर कोशिश करें। / Please try again.';
           deleteError = deleting;
+          answerError = answering;
         });
+        if (deleting) showRetryGroup(deleteRetryKey);
+        if (answering) showRetryGroup(answerRetryKey);
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
+
+  void showRetryGroup(GlobalKey retryKey) {
+    final failedId = session?.sessionId;
+    // Do this once after the newly inserted error has a layout. No focus
+    // changes, animation or scroll listener: the parent can scroll normally.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !(retryKey == deleteRetryKey ? deleteError : answerError) ||
+          error == null ||
+          session?.sessionId != failedId)
+        return;
+      final target = retryKey.currentContext;
+      if (target == null) return;
+      final scrollable = Scrollable.maybeOf(target);
+      final box = target.findRenderObject();
+      if (scrollable == null || box is! RenderBox || !box.hasSize) return;
+      final fits = box.size.height <= scrollable.position.viewportDimension;
+      unawaited(
+        Scrollable.ensureVisible(
+          target,
+          alignment: fits ? .5 : 0,
+          duration: Duration.zero,
+        ),
+      );
+    });
+  }
+
+  Widget deleteRetryGroup(String id, String label, {bool secondary = false}) =>
+      Column(
+        key: deleteRetryKey,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (deleteError) errorNote(),
+          button(id, label, finish, secondary: secondary),
+        ],
+      );
 
   Future<void> startFixture() => action(() async {
     final hasAudio = await api.fixtureAudioAvailable();
@@ -171,7 +217,7 @@ class _ReadingHomeState extends State<ReadingHome> {
         clearGesture();
       });
     }
-  });
+  }, answering: kind == 'answered');
   Future<void> listen(String kind) => action(() async {
     final old = session;
     if (old == null || !audioAvailable) return;
@@ -226,6 +272,8 @@ class _ReadingHomeState extends State<ReadingHome> {
   }
 
   void up(PointerEvent event) {
+    if (fired && busy)
+      return; // Hold the opaque lifted hem while the request is pending.
     if (pointers.containsKey(event.pointer) && mounted) setState(clearGesture);
   }
 
@@ -411,68 +459,86 @@ class _ReadingHomeState extends State<ReadingHome> {
       ),
     ],
   );
+  double gripLift(int side) =>
+      pointers.values.where((p) => p.side == side).fold(0.0, (v, p) => p.lift);
+
   Widget grip(int side) {
-    final enabled = waiting && !busy;
-    final amount = pointers.values
-        .where((p) => p.side == side)
-        .fold(0.0, (v, p) => p.lift);
+    final enabled = waiting && (!busy || fired);
+    final amount = gripLift(side);
     return Semantics(
       identifier: 'lift-grip-$side',
       excludeSemantics: true,
-      child: RawGestureDetector(
-        // The grips, not the surrounding scroll view, own pointers that start
-        // on an enabled grip. Raw pointer IDs still determine the two-hand gate.
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        gestures: <Type, GestureRecognizerFactory>{
-          if (enabled)
-            EagerGestureRecognizer:
-                GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
-                  () => EagerGestureRecognizer(),
-                  (_) {},
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          RawGestureDetector(
+            // The grips, not the surrounding scroll view, own pointers that start
+            // on an enabled grip. Raw pointer IDs still determine the two-hand gate.
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            gestures: <Type, GestureRecognizerFactory>{
+              if (waiting && !busy)
+                EagerGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      EagerGestureRecognizer
+                    >(() => EagerGestureRecognizer(), (_) {}),
+            },
+            child: Listener(
+              key: ValueKey('grip-$side'),
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (e) => down(side, e),
+              onPointerMove: drag,
+              onPointerUp: up,
+              onPointerCancel: up,
+              child: Transform.translate(
+                offset: Offset(
+                  0,
+                  reduceMotion ? 0 : -(amount / 2).clamp(0, 36).toDouble(),
                 ),
-        },
-        child: Listener(
-          key: ValueKey('grip-$side'),
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (e) => down(side, e),
-          onPointerMove: drag,
-          onPointerUp: up,
-          onPointerCancel: up,
-          child: Transform.translate(
-            offset: Offset(
-              0,
-              reduceMotion ? 0 : -(amount / 4).clamp(0, 12).toDouble(),
-            ),
-            child: Container(
-              width: 60,
-              height: 68,
-              decoration: BoxDecoration(
-                color: enabled ? SilkColors.zari : SilkColors.deep,
-                border: Border.all(color: SilkColors.zari, width: 2),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.keyboard_arrow_up_rounded,
-                    size: 34,
-                    color: enabled ? SilkColors.ink : SilkColors.zari,
+                child: Container(
+                  width: 60,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    color: enabled ? SilkColors.zari : SilkColors.deep,
+                    border: Border.all(color: SilkColors.zari, width: 2),
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  Container(
-                    width: 26,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: enabled ? SilkColors.ink : SilkColors.zari,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.keyboard_arrow_up_rounded,
+                        size: 34,
+                        color: enabled ? SilkColors.ink : SilkColors.zari,
+                      ),
+                      Container(
+                        width: 26,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: enabled ? SilkColors.ink : SilkColors.zari,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+          SizedBox(
+            width: 60,
+            child: Text(
+              side == 0 ? 'आप / You' : 'बच्चा / Child',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: SilkColors.paper,
+                fontWeight: FontWeight.w700,
+                fontSize: 11,
+                height: 1.15,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -531,7 +597,10 @@ class _ReadingHomeState extends State<ReadingHome> {
       width: double.infinity,
       child: CustomPaint(
         key: const ValueKey('opaque-cloth'),
-        painter: const SilkPainter(),
+        painter: SilkPainter(
+          leftLift: reduceMotion ? 0 : gripLift(0) / 2,
+          rightLift: reduceMotion ? 0 : gripLift(1) / 2,
+        ),
         child: Padding(
           padding: EdgeInsets.fromLTRB(17, compact ? 10 : 16, 17, 46),
           child: Column(
@@ -595,20 +664,30 @@ class _ReadingHomeState extends State<ReadingHome> {
                   ),
                 ),
               gap(compact ? 3 : 7),
-              Row(
+              Column(
+                key: answerRetryKey,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  grip(0),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: button(
-                      'answer-heard',
-                      'साथ में उठाएँ / Lift together',
-                      waiting ? lift : null,
-                      cloth: true,
-                    ),
+                  if (answerError) errorNote(cloth: true),
+                  Row(
+                    // Labels can wrap differently at 200%; align the grip targets,
+                    // not their variable-height labels, so both remain reachable.
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      grip(0),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: button(
+                          'answer-heard',
+                          'साथ में उठाएँ / Lift together',
+                          waiting ? lift : null,
+                          cloth: true,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      grip(1),
+                    ],
                   ),
-                  const SizedBox(width: 7),
-                  grip(1),
                 ],
               ),
               gap(6),
@@ -626,10 +705,11 @@ class _ReadingHomeState extends State<ReadingHome> {
                   backgroundColor: SilkColors.deep,
                 ),
               ],
-              if (compact && error != null)
-                small('फिर कोशिश करें / Please try again.', cloth: true)
-              else
-                errorNote(cloth: true),
+              if (!answerError)
+                if (compact && error != null)
+                  small('फिर कोशिश करें / Please try again.', cloth: true)
+                else
+                  errorNote(cloth: true),
               gap(compact ? 3 : 7),
               Row(
                 children: [
@@ -703,7 +783,15 @@ class _ReadingHomeState extends State<ReadingHome> {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            gap(22),
+            gap(12),
+            ExcludeSemantics(
+              child: SizedBox(
+                key: const ValueKey('revealed-garden-art'),
+                height: 82,
+                child: CustomPaint(painter: const GardenPageArt()),
+              ),
+            ),
+            gap(12),
             const Text(
               'மூலத் தமிழ் / Original Tamil',
               style: TextStyle(
@@ -785,28 +873,51 @@ class _ReadingHomeState extends State<ReadingHome> {
               'आगे बढ़ें · Continue together',
               () => move('agree'),
             ),
-            if (value.turn?['attempt'] == 0) ...[
-              gap(11),
+            gap(11),
+            if (value.turn?['attempt'] == 0 &&
+                MediaQuery.textScalerOf(context).scale(1) < 1.3)
+              Row(
+                children: [
+                  Expanded(
+                    child: button(
+                      'read-again',
+                      'फिर पढ़ें · Read again',
+                      () => move('read_again'),
+                      secondary: true,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: button(
+                      'skip',
+                      'छोड़ें · Skip',
+                      () => move('skip'),
+                      secondary: true,
+                    ),
+                  ),
+                ],
+              )
+            else ...[
+              if (value.turn?['attempt'] == 0) ...[
+                button(
+                  'read-again',
+                  'फिर पढ़ें · Read again',
+                  () => move('read_again'),
+                  secondary: true,
+                ),
+                gap(11),
+              ],
               button(
-                'read-again',
-                'फिर पढ़ें · Read again',
-                () => move('read_again'),
+                'skip',
+                'छोड़ें · Skip',
+                () => move('skip'),
                 secondary: true,
               ),
             ],
             gap(11),
-            button(
-              'skip',
-              'छोड़ें · Skip',
-              () => move('skip'),
-              secondary: true,
-            ),
-            gap(11),
-            if (deleteError) errorNote(),
-            button(
+            deleteRetryGroup(
               'end-session',
               'समाप्त करें और मिटाएँ · End and delete session',
-              finish,
               secondary: true,
             ),
           ],
@@ -835,8 +946,8 @@ class _ReadingHomeState extends State<ReadingHome> {
           style: TextStyle(fontSize: 23, color: SilkColors.deep),
         ),
         gap(30),
-        errorNote(),
-        button('finish', 'नई कहानी · Another story', finish),
+        if (!deleteError) errorNote(),
+        deleteRetryGroup('finish', 'नई कहानी · Another story'),
       ],
     ),
   );
