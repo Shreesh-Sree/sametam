@@ -79,6 +79,64 @@ fn fixture_facts() -> Vec<Fact> {
         },
     ]
 }
+// Prepared draft text only. Tamil source quotes stay byte-for-byte identical.
+const FIXTURE_PARENT_LANGUAGES: &[&str] = &["hi-IN", "ta-IN", "te-IN", "ml-IN", "kn-IN", "bn-IN", "mr-IN", "gu-IN", "pa-IN", "or-IN"];
+fn fixture_for(parent: &str) -> Option<Vec<Fact>> {
+    let wording = match parent {
+        "hi-IN" => return Some(fixture_facts()),
+        "ta-IN" => [
+            ("மீனா எத்தனை விதைகளை நட்டாள்?", "மீனா மூன்று விதைகளை நட்டாள்."),
+            ("மழைக்குப் பிறகு மீனா என்ன செய்யவில்லை?", "மழைக்குப் பிறகு மீனா செடிகளுக்குத் தண்ணீர் ஊற்றவில்லை."),
+            ("மீனா யாருடன் செடிகளைப் பகிர்ந்தாள்?", "மீனா தன் நண்பன் அருணுடன் செடிகளைப் பகிர்ந்தாள்."),
+        ],
+        "te-IN" => [
+            ("మీనా ఎన్ని విత్తనాలు నాటింది?", "మీనా మూడు విత్తనాలు నాటింది."),
+            ("వర్షం తర్వాత మీనా ఏమి చేయలేదు?", "వర్షం తర్వాత మీనా మొక్కలకు నీళ్లు పోయలేదు."),
+            ("మీనా ఎవరితో మొక్కలను పంచుకుంది?", "మీనా తన స్నేహితుడు అరుణ్‌తో మొక్కలను పంచుకుంది."),
+        ],
+        "ml-IN" => [
+            ("മീന എത്ര വിത്തുകൾ നട്ടു?", "മീന മൂന്ന് വിത്തുകൾ നട്ടു."),
+            ("മഴയ്ക്കുശേഷം മീന എന്താണ് ചെയ്യാതിരുന്നത്?", "മഴയ്ക്കുശേഷം മീന ചെടികൾക്ക് വെള്ളം ഒഴിച്ചില്ല."),
+            ("മീന ആരുമായാണ് ചെടികൾ പങ്കിട്ടത്?", "മീന തന്റെ സുഹൃത്ത് അരുണുമായി ചെടികൾ പങ്കിട്ടു."),
+        ],
+        "kn-IN" => [
+            ("ಮೀನಾ ಎಷ್ಟು ಬೀಜಗಳನ್ನು ನೆಟ್ಟಳು?", "ಮೀನಾ ಮೂರು ಬೀಜಗಳನ್ನು ನೆಟ್ಟಳು."),
+            ("ಮಳೆಯ ನಂತರ ಮೀನಾ ಏನು ಮಾಡಲಿಲ್ಲ?", "ಮಳೆಯ ನಂತರ ಮೀನಾ ಗಿಡಗಳಿಗೆ ನೀರು ಹಾಕಲಿಲ್ಲ."),
+            ("ಮೀನಾ ಯಾರೊಂದಿಗೆ ಗಿಡಗಳನ್ನು ಹಂಚಿಕೊಂಡಳು?", "ಮೀನಾ ತನ್ನ ಗೆಳೆಯ ಅರುಣ್ ಜೊತೆ ಗಿಡಗಳನ್ನು ಹಂಚಿಕೊಂಡಳು."),
+        ],
+        "bn-IN" => [
+            ("মীনা কতটি বীজ রোপণ করেছিল?", "মীনা তিনটি বীজ রোপণ করেছিল।"),
+            ("বৃষ্টির পরে মীনা কী করেনি?", "বৃষ্টির পরে মীনা গাছগুলিতে জল দেয়নি।"),
+            ("মীনা কার সঙ্গে গাছগুলি ভাগ করে নিয়েছিল?", "মীনা তার বন্ধু অরুণের সঙ্গে গাছগুলি ভাগ করে নিয়েছিল।"),
+        ],
+        "mr-IN" => [
+            ("मीनाने किती बिया लावल्या?", "मीनाने तीन बिया लावल्या."),
+            ("पाऊस पडल्यानंतर मीनाने काय केले नाही?", "पाऊस पडल्यानंतर मीनाने रोपांना पाणी घातले नाही."),
+            ("मीनाने कोणासोबत रोपे वाटून घेतली?", "मीनाने तिचा मित्र अरुण याच्यासोबत रोपे वाटून घेतली."),
+        ],
+        "gu-IN" => [
+            ("મીનાએ કેટલાં બીજ વાવ્યાં?", "મીનાએ ત્રણ બીજ વાવ્યાં."),
+            ("વરસાદ પછી મીનાએ શું ન કર્યું?", "વરસાદ પછી મીનાએ છોડને પાણી આપ્યું નહીં."),
+            ("મીનાએ કોની સાથે છોડ વહેંચ્યા?", "મીનાએ તેના મિત્ર અરુણ સાથે છોડ વહેંચ્યા."),
+        ],
+        "pa-IN" => [
+            ("ਮੀਨਾ ਨੇ ਕਿੰਨੇ ਬੀਜ ਬੀਜੇ?", "ਮੀਨਾ ਨੇ ਤਿੰਨ ਬੀਜ ਬੀਜੇ।"),
+            ("ਮੀਂਹ ਪੈਣ ਤੋਂ ਬਾਅਦ ਮੀਨਾ ਨੇ ਕੀ ਨਹੀਂ ਕੀਤਾ?", "ਮੀਂਹ ਪੈਣ ਤੋਂ ਬਾਅਦ ਮੀਨਾ ਨੇ ਪੌਦਿਆਂ ਨੂੰ ਪਾਣੀ ਨਹੀਂ ਦਿੱਤਾ।"),
+            ("ਮੀਨਾ ਨੇ ਕਿਸ ਨਾਲ ਪੌਦੇ ਵੰਡੇ?", "ਮੀਨਾ ਨੇ ਆਪਣੇ ਦੋਸਤ ਅਰੁਣ ਨਾਲ ਪੌਦੇ ਵੰਡੇ।"),
+        ],
+        "or-IN" => [
+            ("ମୀନା କେତୋଟି ମଞ୍ଜି ପୋତିଲା?", "ମୀନା ତିନୋଟି ମଞ୍ଜି ପୋତିଲା।"),
+            ("ବର୍ଷା ପରେ ମୀନା କ’ଣ କଲା ନାହିଁ?", "ବର୍ଷା ପରେ ମୀନା ଗଛଗୁଡ଼ିକୁ ପାଣି ଦେଲା ନାହିଁ।"),
+            ("ମୀନା କାହା ସହିତ ଗଛଗୁଡ଼ିକ ବାଣ୍ଟିଲା?", "ମୀନା ତା’ର ବନ୍ଧୁ ଅରୁଣ ସହିତ ଗଛଗୁଡ଼ିକ ବାଣ୍ଟିଲା।"),
+        ],
+        _ => return None,
+    };
+    Some(fixture_facts().into_iter().zip(wording).map(|(mut fact, (question, evidence))| {
+        fact.question = question.into();
+        fact.evidence = evidence.into();
+        fact
+    }).collect())
+}
 #[derive(Debug, Clone, Serialize)]
 pub struct PublicTurn {
     turn_id: Uuid,
@@ -95,6 +153,7 @@ pub struct Reveal {
 #[derive(Debug, Clone, Serialize)]
 pub struct Reply {
     session_id: Uuid,
+    parent_lang: String,
     phase: Phase,
     position: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -122,6 +181,7 @@ struct Session {
     parent_lang: String,
 }
 impl Session {
+    #[cfg(test)]
     fn new() -> Self {
         Self::from_facts(fixture_facts(), "hi-IN".into(), false)
     }
@@ -145,6 +205,7 @@ impl Session {
         let fact = self.facts.get(self.index);
         Reply {
             session_id: self.id,
+            parent_lang: self.parent_lang.clone(),
             phase: self.phase,
             position: (self.index + 1).min(self.facts.len()),
             turn: fact.map(|f| PublicTurn {
@@ -332,15 +393,16 @@ async fn start(
     input: Result<Json<Start>, axum::extract::rejection::JsonRejection>,
 ) -> Result<Json<Reply>, ApiError> {
     let Json(data) = input.map_err(|_| ApiError::Invalid)?;
-    if data.fixture_id != "garden" || data.page_lang != "ta-IN" || data.parent_lang != "hi-IN" {
+    if data.fixture_id != "garden" || data.page_lang != "ta-IN" {
         return Err(ApiError::Invalid);
     }
+    let facts = fixture_for(&data.parent_lang).ok_or(ApiError::Invalid)?;
     let mut sessions = app.sessions.lock().await;
     sessions.retain(|_, s| s.last.elapsed() < TTL);
     if sessions.values().filter(|s| !s.live).count() >= MAX_FIXTURE_SESSIONS {
         return Err(ApiError::Capacity);
     }
-    let s = Session::new();
+    let s = Session::from_facts(facts, data.parent_lang, false);
     let reply = s.reply();
     sessions.insert(s.id, s);
     Ok(Json(reply))
@@ -393,6 +455,8 @@ async fn audio(
         };
         let key = (s.index, kind.clone());
         if !s.live {
+            // Existing optional clips are Hindi only; never return them for another language.
+            if s.parent_lang != "hi-IN" { return Err(ApiError::Provider); }
             return app
                 .fixture_audio
                 .get(&key)
@@ -703,7 +767,7 @@ async fn forbidden() -> StatusCode {
 }
 async fn health(State(app): State<App>) -> Json<serde_json::Value> {
     Json(
-        serde_json::json!({"status":"ok","mode":if app.worker.is_some() {"worker_configured"} else {"fixture"},"child_recording":false,"fixture_audio_available":!app.fixture_audio.is_empty(),"photo_enabled":app.worker.is_some() && app.photo_code.is_some()}),
+        serde_json::json!({"status":"ok","mode":if app.worker.is_some() {"worker_configured"} else {"fixture"},"child_recording":false,"fixture_audio_available":!app.fixture_audio.is_empty(),"fixture_parent_languages":FIXTURE_PARENT_LANGUAGES,"fixture_audio_languages":if app.fixture_audio.is_empty(){vec![]}else{vec!["hi-IN"]},"photo_enabled":app.worker.is_some() && app.photo_code.is_some()}),
     )
 }
 pub fn router(app: App) -> Router {

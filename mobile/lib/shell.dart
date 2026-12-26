@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'parent_fonts.dart';
 import 'reading.dart' show ReadingHome, brand;
 import 'silk.dart';
 import 'shell_copy.dart';
@@ -11,8 +12,13 @@ import 'shell_copy.dart';
 enum ShellPage { welcome, home, library, settings, reading }
 
 class SametamShell extends StatefulWidget {
-  const SametamShell({super.key, this.previewApi});
+  const SametamShell({
+    super.key,
+    this.previewApi,
+    this.fontLoader = loadParentFont,
+  });
   final ReadingApi? previewApi;
+  final ParentFontLoader fontLoader;
   @override
   State<SametamShell> createState() => _SametamShellState();
 }
@@ -21,6 +27,11 @@ class _SametamShellState extends State<SametamShell> {
   late final ReadingApi api;
   ShellPage page = ShellPage.welcome;
   InterfaceLanguage language = InterfaceLanguage.english;
+  ParentLanguage parentLanguage = ParentLanguage.hindi;
+  ParentLanguage? loadingParent;
+  String? fontError;
+  Set<ParentLanguage> supportedParents = {ParentLanguage.hindi};
+  bool get selectedAudio => audio && parentLanguage == ParentLanguage.hindi;
   bool large = false, reduce = false, audio = false, authConfigured = false;
   String t(String key) => ShellCopy(language).t(key);
   @override
@@ -38,6 +49,9 @@ class _SametamShellState extends State<SametamShell> {
     api.googleAuthConfigured().then((result) {
       if (mounted) setState(() => authConfigured = result);
     });
+    api.fixtureLanguages().then((result) {
+      if (mounted) setState(() => supportedParents = result);
+    });
     api.fixtureAudioAvailable().then((result) {
       if (mounted) setState(() => audio = result);
     });
@@ -52,6 +66,47 @@ class _SametamShellState extends State<SametamShell> {
   void go(ShellPage next) {
     setState(() => page = next);
   }
+
+  Future<void> chooseParent(ParentLanguage next) async {
+    if (loadingParent != null) return;
+    setState(() {
+      loadingParent = next;
+      fontError = null;
+    });
+    try {
+      // A timeout completes this operation once; a late completion cannot
+      // change the selected language or clear a newer attempt.
+      await widget.fontLoader(next).timeout(parentFontDeadline);
+      if (mounted) setState(() => parentLanguage = next);
+    } catch (_) {
+      if (mounted) setState(() => fontError = t('fontError'));
+    } finally {
+      if (mounted) setState(() => loadingParent = null);
+    }
+  }
+
+  String choiceName(ParentLanguage parent) {
+    if (parent.coreFont || parent == parentLanguage) return parent.nativeName;
+    final translated = <ParentLanguage, List<String>>{
+      ParentLanguage.telugu: ['तेलुगू', 'தெலுங்கு'],
+      ParentLanguage.malayalam: ['मलयालम', 'மலையாளம்'],
+      ParentLanguage.kannada: ['कन्नड़', 'கன்னடம்'],
+      ParentLanguage.bengali: ['बंगाली', 'வங்காளம்'],
+      ParentLanguage.gujarati: ['गुजराती', 'குஜராத்தி'],
+      ParentLanguage.punjabi: ['पंजाबी', 'பஞ்சாபி'],
+      ParentLanguage.odia: ['ओड़िया', 'ஒடியா'],
+    };
+    return language == InterfaceLanguage.english
+        ? parent.englishName
+        : translated[parent]![language.index - 1];
+  }
+
+  TextStyle choiceStyle(ParentLanguage parent) => TextStyle(
+    fontFamilyFallback: [
+      if (parent == parentLanguage) parent.font,
+      ...indicFallback,
+    ],
+  );
 
   Widget gap([double h = 16]) => SizedBox(height: h);
   Widget text(
@@ -280,7 +335,10 @@ class _SametamShellState extends State<SametamShell> {
                       gap(8),
                       text(t('guestNote'), size: 13),
                       gap(8),
-                      text(t(audio ? 'audioPrivate' : 'textOnly'), size: 13),
+                      text(
+                        t(selectedAudio ? 'audioPrivate' : 'textOnly'),
+                        size: 13,
+                      ),
                       gap(20),
                       text(t('interface'), size: 15, weight: FontWeight.w700),
                       gap(8),
@@ -325,7 +383,16 @@ class _SametamShellState extends State<SametamShell> {
               children: [
                 text(t('listening'), size: 12, weight: FontWeight.w700),
                 gap(4),
-                text(t('hindi'), size: 17, weight: FontWeight.w800),
+                Text(
+                  parentLanguage == ParentLanguage.hindi
+                      ? t('hindi')
+                      : parentLanguage.label,
+                  style: choiceStyle(parentLanguage).copyWith(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: SilkColors.ink,
+                  ),
+                ),
               ],
             ),
           ),
@@ -333,6 +400,42 @@ class _SametamShellState extends State<SametamShell> {
       ),
       gap(10),
       text(t('fixed'), size: 13),
+      gap(10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final parent in ParentLanguage.values)
+            if (supportedParents.contains(parent))
+              Semantics(
+                identifier: 'parent-${parent.code}',
+                key: ValueKey('parent-${parent.code}'),
+                child: ChoiceChip(
+                  label: Text(
+                    '${choiceName(parent)} · Unchecked draft',
+                    style: choiceStyle(parent),
+                  ),
+                  selected: parentLanguage == parent,
+                  onSelected: loadingParent == null
+                      ? (_) => chooseParent(parent)
+                      : null,
+                ),
+              ),
+        ],
+      ),
+      gap(8),
+      if (loadingParent != null) ...[
+        const LinearProgressIndicator(),
+        text(t('fontLoading'), size: 13),
+      ],
+      if (fontError != null)
+        text(
+          fontError!,
+          size: 13,
+          color: SilkColors.pink,
+          weight: FontWeight.w700,
+        ),
+      text(t('draft'), size: 13),
     ],
   );
   Widget story({required bool featured}) => Column(
@@ -350,13 +453,18 @@ class _SametamShellState extends State<SametamShell> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            audio ? Icons.volume_up_outlined : Icons.volume_off_outlined,
+            selectedAudio
+                ? Icons.volume_up_outlined
+                : Icons.volume_off_outlined,
             size: 20,
             color: SilkColors.deep,
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: text(t(audio ? 'audioPrivate' : 'textOnly'), size: 13),
+            child: text(
+              t(selectedAudio ? 'audioPrivate' : 'textOnly'),
+              size: 13,
+            ),
           ),
         ],
       ),
@@ -364,7 +472,11 @@ class _SametamShellState extends State<SametamShell> {
       button(
         featured ? 'open-library' : 'start-story',
         t(featured ? 'openLibrary' : 'start'),
-        () => go(featured ? ShellPage.library : ShellPage.reading),
+        featured ||
+                (supportedParents.contains(parentLanguage) &&
+                    loadingParent == null)
+            ? () => go(featured ? ShellPage.library : ShellPage.reading)
+            : null,
         icon: Icons.arrow_forward_rounded,
       ),
     ],
@@ -609,7 +721,7 @@ class _SametamShellState extends State<SametamShell> {
         seedColor: SilkColors.silk,
       ).copyWith(primary: SilkColors.deep, onPrimary: SilkColors.paper),
       fontFamily: 'NotoSans',
-      fontFamilyFallback: const ['NotoSansDevanagari', 'NotoSansTamil'],
+      fontFamilyFallback: indicFallback,
     ),
     builder: (context, child) {
       final system = MediaQuery.of(context);
@@ -630,6 +742,7 @@ class _SametamShellState extends State<SametamShell> {
             key: const ValueKey('active-reading'),
             previewApi: api,
             startOnOpen: true,
+            parentLanguage: parentLanguage,
             onExit: () => go(ShellPage.home),
           )
         : guestShell(),

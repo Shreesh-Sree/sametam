@@ -7,10 +7,55 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'playback.dart';
 import 'silk.dart';
+import 'parent_fonts.dart';
 
 const brand = String.fromEnvironment('APP_NAME', defaultValue: 'Sametam');
 const noAudio =
     'इस प्रति में ऑडियो उपलब्ध नहीं है। सवाल और कहानी का पाठ पढ़ें। / Audio is unavailable in this copy. Read the question and page text.';
+
+/// Choose a readable size using the same actual font/scaler and width as
+/// the rendered paragraph. A word may only wrap at whitespace.
+double fittedQuestionSize(
+  String text,
+  TextStyle style,
+  TextScaler scaler,
+  double width,
+  double height,
+  double preferred, {
+  double minimum = 22,
+}) {
+  for (double size = preferred; size >= minimum; size -= 1) {
+    final candidate = style.copyWith(fontSize: size);
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: candidate),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout(maxWidth: width);
+    bool whole = true;
+    int offset = 0;
+    while (offset < text.length) {
+      final line = painter.getLineBoundary(TextPosition(offset: offset));
+      if (line.end <= offset) {
+        whole = false;
+        break;
+      }
+      if (line.end < text.length &&
+          !RegExp(r'\s').hasMatch(text[line.end]) &&
+          !RegExp(r'\s').hasMatch(text[line.end - 1])) {
+        whole = false;
+        break;
+      }
+      offset = line.end;
+      while (offset < text.length && RegExp(r'\s').hasMatch(text[offset])) {
+        offset++;
+      }
+    }
+    final fits = whole && painter.height <= height + .01;
+    painter.dispose();
+    if (fits) return size;
+  }
+  return minimum;
+}
 
 class ReadingApp extends StatelessWidget {
   const ReadingApp({super.key, this.previewApi});
@@ -27,7 +72,7 @@ class ReadingApp extends StatelessWidget {
         seedColor: SilkColors.silk,
       ).copyWith(primary: SilkColors.deep, onPrimary: SilkColors.paper),
       fontFamily: 'NotoSans',
-      fontFamilyFallback: const ['NotoSansDevanagari', 'NotoSansTamil'],
+      fontFamilyFallback: indicFallback,
     ),
     home: ReadingHome(previewApi: previewApi),
   );
@@ -41,6 +86,7 @@ class ReadingHome extends StatefulWidget {
     this.onExit,
     this.previewStopAudio,
     this.previewPlayback,
+    this.parentLanguage = ParentLanguage.hindi,
   });
   final ReadingApi? previewApi;
   final bool startOnOpen;
@@ -49,6 +95,7 @@ class ReadingHome extends StatefulWidget {
   final Future<void> Function()? previewStopAudio;
   @visibleForTesting
   final ReadingPlayback Function()? previewPlayback;
+  final ParentLanguage parentLanguage;
   @override
   State<ReadingHome> createState() => _ReadingHomeState();
 }
@@ -99,7 +146,9 @@ class _ReadingHomeState extends State<ReadingHome> {
   }
 
   Future<void> checkPreviewAudio() async {
-    final available = await api.fixtureAudioAvailable();
+    final available = await api.fixtureAudioAvailable(
+      parent: widget.parentLanguage,
+    );
     if (mounted && session == null) setState(() => previewHasAudio = available);
   }
 
@@ -201,12 +250,16 @@ class _ReadingHomeState extends State<ReadingHome> {
 
   Future<void> startFixture() => action((generation) async {
     final previous = session;
-    final hasAudio = await api.fixtureAudioAvailable();
-    if (!_active(generation, previous)) return;
-    final value = await api.fixture();
-    if (!_active(generation, previous)) {
-      // A shared client may still be alive after navigation. Never adopt the
-      // returned session; retire it if possible, otherwise server expiry applies.
+    final parent = widget.parentLanguage;
+    bool active() =>
+        _active(generation, previous) && widget.parentLanguage == parent;
+    await loadParentFont(parent);
+    if (!active()) return;
+    final hasAudio = await api.fixtureAudioAvailable(parent: parent);
+    if (!active()) return;
+    final value = await api.fixture(parent: parent);
+    if (!active()) {
+      // Do not adopt a detached reply; shared API can confirm retirement.
       await api.retireAbandoned(value);
       return;
     }
@@ -229,6 +282,11 @@ class _ReadingHomeState extends State<ReadingHome> {
       shouldContinue: () => _active(generation, old),
     );
     if (!_active(generation, old)) return;
+    if (value.parentLang != widget.parentLanguage.code &&
+        !(widget.parentLanguage == ParentLanguage.hindi &&
+            value.parentLang == null)) {
+      throw StateError('Unexpected parent language');
+    }
     if (kind == 'answered') {
       final quote = value.reveal?['source_quote'],
           meaning = value.reveal?['evidence'];
@@ -280,7 +338,13 @@ class _ReadingHomeState extends State<ReadingHome> {
         'question_played',
         shouldContinue: () => _active(generation, old),
       );
-      if (_active(generation, old)) setState(() => session = value);
+      if (!_active(generation, old)) return;
+      if (value.parentLang != widget.parentLanguage.code &&
+          !(widget.parentLanguage == ParentLanguage.hindi &&
+              value.parentLang == null)) {
+        throw StateError('Unexpected parent language');
+      }
+      setState(() => session = value);
     }
   });
   Future<void> finish() => action((generation) async {
@@ -346,6 +410,7 @@ class _ReadingHomeState extends State<ReadingHome> {
       color: cloth ? SilkColors.paper : SilkColors.ink,
       fontSize: 13,
       height: 1.5,
+      fontFamilyFallback: [widget.parentLanguage.font, ...indicFallback],
     ),
   );
   Widget button(
@@ -589,7 +654,7 @@ class _ReadingHomeState extends State<ReadingHome> {
           SizedBox(
             width: 60,
             child: Text(
-              side == 0 ? 'आप / You' : 'बच्चा / Child',
+              side == 0 ? 'आप\nYou' : 'बच्चा\nChild',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: SilkColors.paper,
@@ -615,7 +680,35 @@ class _ReadingHomeState extends State<ReadingHome> {
     // At high text scales, let the entire opaque cloth scroll rather than
     // allocating the question whatever space remains after the large controls.
     final scrollWhole =
-        MediaQuery.textScalerOf(context).scale(1) >= 1.3 || height < 500;
+        MediaQuery.textScalerOf(context).scale(1) >= 1.3 || height < 600;
+    final questionText = value.turn?['question'] as String? ?? '';
+    final questionStyle = TextStyle(
+      inherit: false,
+      letterSpacing: 0,
+      fontFamily: widget.parentLanguage.font,
+      fontFamilyFallback: const ['NotoSans'],
+      color: SilkColors.paper,
+      height: 1.28,
+      fontWeight: FontWeight.w700,
+    );
+    Widget questionBody(double width, double availableHeight) => Semantics(
+      identifier: 'prepared-question',
+      child: Text(
+        questionText,
+        key: const ValueKey('prepared-question'),
+        style: questionStyle.copyWith(
+          fontSize: fittedQuestionSize(
+            questionText,
+            questionStyle,
+            MediaQuery.textScalerOf(context),
+            width,
+            availableHeight,
+            scrollWhole ? 32 : size,
+            minimum: scrollWhole ? 12 : 22,
+          ),
+        ),
+      ),
+    );
     final question = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -628,20 +721,32 @@ class _ReadingHomeState extends State<ReadingHome> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        if (scrollWhole)
-          small('नीचे स्क्रॉल करें · Scroll for more', cloth: true),
-        gap(9),
         Text(
-          value.turn?['question'] ?? '',
+          widget.parentLanguage.draft,
           style: TextStyle(
-            fontFamily: 'NotoSansDevanagari',
+            fontFamilyFallback: [widget.parentLanguage.font, ...indicFallback],
             color: SilkColors.paper,
-            fontSize: size,
-            height: 1.34,
-            fontWeight: FontWeight.w700,
+            fontSize: 12,
+            height: 1.25,
           ),
         ),
-        gap(14),
+        if (scrollWhole)
+          const Text(
+            'नीचे स्क्रॉल करें · Scroll for more',
+            style: TextStyle(color: SilkColors.zari, fontSize: 13),
+          ),
+        gap(compact ? 5 : 9),
+        if (scrollWhole)
+          LayoutBuilder(
+            builder: (context, c) => questionBody(c.maxWidth, double.infinity),
+          )
+        else
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, c) => questionBody(c.maxWidth, c.maxHeight),
+            ),
+          ),
+        gap(compact ? 5 : 10),
         if (audioAvailable)
           button(
             'listen-question',
@@ -651,7 +756,12 @@ class _ReadingHomeState extends State<ReadingHome> {
             secondary: true,
           )
         else
-          small(noAudio, cloth: true),
+          small(
+            compact
+                ? 'ऑडियो नहीं / Audio is unavailable in this copy.'
+                : noAudio,
+            cloth: true,
+          ),
       ],
     );
     final cloth = SizedBox(
@@ -690,15 +800,7 @@ class _ReadingHomeState extends State<ReadingHome> {
                 ],
               ),
               gap(compact ? 6 : 12),
-              if (scrollWhole)
-                question
-              else
-                Expanded(
-                  child: SingleChildScrollView(
-                    key: ValueKey('question-${value.turnId}:${value.phase}'),
-                    child: question,
-                  ),
-                ),
+              if (scrollWhole) question else Expanded(child: question),
               gap(compact ? 4 : 12),
               if (asking) ...[
                 button(
@@ -816,6 +918,24 @@ class _ReadingHomeState extends State<ReadingHome> {
     );
   }
 
+  Widget fittedReveal(String text, TextStyle style, double preferred) =>
+      LayoutBuilder(
+        builder: (context, constraints) => Text(
+          text,
+          style: style.copyWith(
+            fontSize: fittedQuestionSize(
+              text,
+              style,
+              MediaQuery.textScalerOf(context),
+              constraints.maxWidth,
+              double.infinity,
+              preferred,
+              minimum: 10,
+            ),
+          ),
+        ),
+      );
+
   Widget reveal(ReadingReply value) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -866,15 +986,17 @@ class _ReadingHomeState extends State<ReadingHome> {
               key: const ValueKey('source-line'),
               padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 13),
               color: SilkColors.lit,
-              child: Text(
+              child: fittedReveal(
                 value.reveal?['source_quote'] ?? '',
-                style: const TextStyle(
+                const TextStyle(
+                  inherit: false,
+                  letterSpacing: 0,
                   fontFamily: 'NotoSansTamil',
                   color: SilkColors.ink,
-                  fontSize: 24,
                   height: 1.7,
                   fontWeight: FontWeight.w600,
                 ),
+                24,
               ),
             ),
             Align(
@@ -888,9 +1010,15 @@ class _ReadingHomeState extends State<ReadingHome> {
                 ),
               ),
             ),
-            const Text(
-              'हिन्दी अर्थ / Prepared Hindi meaning',
+            Text(
+              widget.parentLanguage == ParentLanguage.hindi
+                  ? 'हिन्दी अर्थ / Prepared Hindi meaning'
+                  : 'Prepared meaning · ${widget.parentLanguage.label}',
               style: TextStyle(
+                fontFamilyFallback: [
+                  widget.parentLanguage.font,
+                  ...indicFallback,
+                ],
                 color: SilkColors.deep,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -906,17 +1034,22 @@ class _ReadingHomeState extends State<ReadingHome> {
                   left: BorderSide(color: SilkColors.pink, width: 4),
                 ),
               ),
-              child: Text(
+              child: fittedReveal(
                 value.reveal?['evidence'] ?? '',
-                style: const TextStyle(
-                  fontFamily: 'NotoSansDevanagari',
-                  fontSize: 31,
+                TextStyle(
+                  inherit: false,
+                  letterSpacing: 0,
+                  fontFamily: widget.parentLanguage.font,
+                  fontFamilyFallback: const ['NotoSans'],
                   color: SilkColors.ink,
                   height: 1.5,
                   fontWeight: FontWeight.w700,
                 ),
+                31,
               ),
             ),
+            gap(8),
+            small(widget.parentLanguage.draft),
             gap(18),
             if (audioAvailable)
               button(

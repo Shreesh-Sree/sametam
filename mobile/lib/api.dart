@@ -5,12 +5,49 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
+enum ParentLanguage {
+  hindi('hi-IN', 'Hindi · हिन्दी', 'NotoSansDevanagari'),
+  tamil('ta-IN', 'Tamil · தமிழ்', 'NotoSansTamil'),
+  telugu('te-IN', 'Telugu · తెలుగు', 'NotoSansTelugu'),
+  malayalam('ml-IN', 'Malayalam · മലയാളം', 'NotoSansMalayalam'),
+  kannada('kn-IN', 'Kannada · ಕನ್ನಡ', 'NotoSansKannada'),
+  bengali('bn-IN', 'Bengali · বাংলা', 'NotoSansBengali'),
+  marathi('mr-IN', 'Marathi · मराठी', 'NotoSansDevanagari'),
+  gujarati('gu-IN', 'Gujarati · ગુજરાતી', 'NotoSansGujarati'),
+  punjabi('pa-IN', 'Punjabi · ਪੰਜਾਬੀ', 'NotoSansGurmukhi'),
+  odia('or-IN', 'Odia · ଓଡ଼ିଆ', 'NotoSansOriya');
+
+  const ParentLanguage(this.code, this.label, this.font);
+  final String code, label, font;
+  String get englishName => label.split(' · ').first;
+  String get nativeName => label.split(' · ').last;
+  bool get coreFont => font == 'NotoSansDevanagari' || font == 'NotoSansTamil';
+
+  // These labels are prepared drafts too; independent human review is pending.
+  String get draft => switch (this) {
+    ParentLanguage.hindi => 'असमीक्षित मसौदा · Unchecked draft',
+    ParentLanguage.tamil => 'சரிபார்க்காத வரைவு · Unchecked draft',
+    ParentLanguage.telugu => 'సమీక్షించని ముసాయిదా · Unchecked draft',
+    ParentLanguage.malayalam => 'പരിശോധിക്കാത്ത കരട് · Unchecked draft',
+    ParentLanguage.kannada => 'ಪರಿಶೀಲಿಸದ ಕರಡು · Unchecked draft',
+    ParentLanguage.bengali => 'অযাচাইকৃত খসড়া · Unchecked draft',
+    ParentLanguage.marathi => 'न तपासलेला मसुदा · Unchecked draft',
+    ParentLanguage.gujarati => 'ચકાસ્યા વગરનો મુસદ્દો · Unchecked draft',
+    ParentLanguage.punjabi => 'ਅਣਜਾਂਚਿਆ ਖਰੜਾ · Unchecked draft',
+    ParentLanguage.odia => 'ଯାଞ୍ଚ ହୋଇନଥିବା ଖସଡ଼ା · Unchecked draft',
+  };
+}
+
+const indicFallback = ['NotoSansDevanagari', 'NotoSansTamil'];
+
 class ReadingReply {
   final String sessionId, phase;
+  final String? parentLang;
   final int position;
   final Map<String, dynamic>? turn, reveal;
   ReadingReply.fromJson(Map<String, dynamic> json)
     : sessionId = json['session_id'] as String,
+      parentLang = json['parent_lang'] as String?,
       phase = json['phase'] as String,
       position = json['position'] as int,
       turn = json['turn'] as Map<String, dynamic>?,
@@ -87,7 +124,11 @@ class ReadingApi {
     }
   }
 
-  Future<bool> fixtureAudioAvailable() async {
+  Future<bool> fixtureAudioAvailable({
+    ParentLanguage parent = ParentLanguage.hindi,
+  }) async {
+    if (parent != ParentLanguage.hindi)
+      return false; // Prepared local clips are Hindi only.
     try {
       final response = await _request(
         'GET',
@@ -99,6 +140,25 @@ class ReadingApi {
       return json is Map && json['fixture_audio_available'] == true;
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<Set<ParentLanguage>> fixtureLanguages() async {
+    try {
+      final response = await _request(
+        'GET',
+        '/health',
+        const Duration(seconds: 5),
+      );
+      if (response.statusCode != 200) return {ParentLanguage.hindi};
+      final json = jsonDecode(response.body);
+      final available = json is Map ? json['fixture_parent_languages'] : null;
+      if (available is! List) return {ParentLanguage.hindi};
+      return ParentLanguage.values
+          .where((p) => available.contains(p.code))
+          .toSet();
+    } catch (_) {
+      return {ParentLanguage.hindi};
     }
   }
 
@@ -119,19 +179,30 @@ class ReadingApi {
     }
   }
 
-  Future<ReadingReply> fixture() async => _reply(
-    await _request(
-      'POST',
-      '/sessions',
-      const Duration(seconds: 10),
-      body: jsonEncode({
-        'fixture_id': 'garden',
-        'page_lang': 'ta-IN',
-        'parent_lang': 'hi-IN',
-      }),
-      lateReply: (response) => retireAbandoned(_reply(response)),
-    ),
-  );
+  Future<ReadingReply> fixture({
+    ParentLanguage parent = ParentLanguage.hindi,
+  }) async {
+    final reply = _reply(
+      await _request(
+        'POST',
+        '/sessions',
+        const Duration(seconds: 10),
+        body: jsonEncode({
+          'fixture_id': 'garden',
+          'page_lang': 'ta-IN',
+          'parent_lang': parent.code,
+        }),
+        lateReply: (response) => retireAbandoned(_reply(response)),
+      ),
+    );
+    if (reply.parentLang != parent.code &&
+        !(parent == ParentLanguage.hindi && reply.parentLang == null)) {
+      // A mismatched response cannot be shown; use bounded retirement.
+      unawaited(retireAbandoned(reply));
+      throw StateError('Unexpected parent language');
+    }
+    return reply;
+  }
 
   /// Shared by timeout-race and detached-reader cleanup. If the connection
   /// is closed or deletion cannot be confirmed, server expiry is the fallback.

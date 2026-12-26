@@ -183,7 +183,10 @@ class GatheredCloth extends StatelessWidget {
       return ClipRect(
         child: SizedBox(
           key: const ValueKey('gathered-cloth'),
-          height: 92 + 218 * extent,
+          height:
+              (92.0 *
+                  MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0)) +
+              218 * extent,
           width: double.infinity,
           child: CustomPaint(
             painter: SilkPainter(fold: 1 - extent),

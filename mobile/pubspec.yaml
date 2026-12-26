@@ -26,6 +26,20 @@ flutter:
       fonts:
         - asset: fonts/tamil/NotoSansTamil.ttf
   assets:
+    - fonts/telugu/NotoSansTelugu.ttf
+    - fonts/malayalam/NotoSansMalayalam.ttf
+    - fonts/kannada/NotoSansKannada.ttf
+    - fonts/bengali/NotoSansBengali.ttf
+    - fonts/gujarati/NotoSansGujarati.ttf
+    - fonts/gurmukhi/NotoSansGurmukhi.ttf
+    - fonts/oriya/NotoSansOriya.ttf
+    - fonts/bengali/OFL.txt
+    - fonts/gujarati/OFL.txt
+    - fonts/gurmukhi/OFL.txt
+    - fonts/oriya/OFL.txt
+    - fonts/telugu/OFL.txt
+    - fonts/malayalam/OFL.txt
+    - fonts/kannada/OFL.txt
     - fonts/latin/OFL.txt
     - fonts/hindi/OFL.txt
     - fonts/tamil/OFL.txt

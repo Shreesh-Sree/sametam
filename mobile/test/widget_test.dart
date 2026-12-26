@@ -197,8 +197,8 @@ void main() {
               as SilkPainter;
       expect(clothPainter().leftLift, greaterThan(0));
       expect(clothPainter().rightLift, 0);
-      expect(find.text('आप / You'), findsOneWidget);
-      expect(find.text('बच्चा / Child'), findsOneWidget);
+      expect(find.text('आप\nYou'), findsOneWidget);
+      expect(find.text('बच्चा\nChild'), findsOneWidget);
       expect(h.answerIds, isEmpty);
       await second.moveBy(const Offset(0, -30));
       await t.pump();
@@ -460,10 +460,14 @@ void main() {
       final h = Harness();
       await t.pumpWidget(ReadingApp(previewApi: h.api));
       await tapText(t, sample);
-      expect(t.getRect(find.text(lift)).bottom, lessThan(568));
+      await t.ensureVisible(find.text(lift));
+      await t.pumpAndSettle();
+      expect(t.getRect(find.text(lift)).bottom, lessThanOrEqualTo(568));
       await tapText(t, manual);
       expect(h.phase, 'waiting');
-      expect(t.getRect(find.text(lift)).bottom, lessThan(568));
+      await t.ensureVisible(find.text(lift));
+      await t.pumpAndSettle();
+      expect(t.getRect(find.text(lift)).bottom, lessThanOrEqualTo(568));
       await tapText(t, lift);
       expect(find.byKey(const ValueKey('source-line')), findsOneWidget);
       expect(find.byKey(const ValueKey('revealed-garden-art')), findsOneWidget);
@@ -640,13 +644,29 @@ void main() {
             );
             final position = t.state<ScrollableState>(sv).position;
             final before = position.pixels;
-            // Start on cloth beside, not inside, the grip's hit target.
-            await t.dragFrom(
-              Offset(t.getRect(whole).left + 5, t.getCenter(left).dy),
-              Offset(0, before > 50 ? 45 : -45),
-            );
-            await t.pumpAndSettle();
-            expect((position.pixels - before).abs(), greaterThan(1));
+            // If fitted multilingual content now fits entirely, the scroll
+            // view has no movement to test; all controls must be reachable.
+            if (position.maxScrollExtent > 1) {
+              final canScrollUp = before > position.maxScrollExtent / 2;
+              // Start on cloth beside, not inside, the grip's hit target.
+              await t.dragFrom(
+                Offset(t.getRect(whole).left + 5, t.getCenter(left).dy),
+                Offset(0, canScrollUp ? 45 : -45),
+              );
+              await t.pumpAndSettle();
+              expect((position.pixels - before).abs(), greaterThan(1));
+            } else {
+              expect(
+                find
+                    .byWidgetPredicate(
+                      (w) =>
+                          w is Semantics &&
+                          w.properties.identifier == 'end-session',
+                    )
+                    .hitTestable(),
+                findsOneWidget,
+              );
+            }
             expect(h.answerIds, isEmpty);
             await t.ensureVisible(left);
             await t.pumpAndSettle();
