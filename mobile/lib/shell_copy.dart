@@ -168,6 +168,11 @@ const _copy = <String, List<String>>{
     'यहाँ हर भाषा असमीक्षित मसौदा है। किसी धाराप्रवाह वक्ता ने शब्द नहीं जाँचे हैं।',
     'இங்குள்ள ஒவ்வொரு மொழியும் சரிபார்க்காத வரைவு. சரளமாகப் பேசும் எவரும் சொற்களைச் சரிபார்க்கவில்லை.',
   ],
+  'startDraft': [
+    'Unchecked language drafts.',
+    'असमीक्षित भाषा मसौदे।',
+    'சரிபார்க்காத மொழி வரைவுகள்.',
+  ],
   'draft': [
     'Prepared draft wording, not independently fluent-reviewed. Audio is Hindi-only when separately supplied.',
     'तैयार मसौदे की स्वतंत्र भाषा समीक्षा बाकी है। अलग से उपलब्ध होने पर ऑडियो केवल हिन्दी में है।',

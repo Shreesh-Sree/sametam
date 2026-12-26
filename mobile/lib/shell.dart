@@ -410,6 +410,19 @@ class _SametamShellState extends State<SametamShell> {
     icon: Icons.arrow_forward_rounded,
   );
 
+  // Keep the disclosure next to the action, not behind a pinned footer.
+  Widget disclosedStart() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SizedBox(
+        key: const ValueKey('start-draft-disclosure'),
+        child: small(t('startDraft')),
+      ),
+      gap(8),
+      startButton(),
+    ],
+  );
+
   Widget step(int number, String name, String help) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -542,8 +555,8 @@ class _SametamShellState extends State<SametamShell> {
   bool get pinnedStart =>
       page == ShellPage.library &&
       !Space.isWide(context) &&
-      MediaQuery.sizeOf(context).height >= 640 &&
-      MediaQuery.textScalerOf(context).scale(1) <= 1.3;
+      MediaQuery.sizeOf(context).height >= 800 &&
+      MediaQuery.textScalerOf(context).scale(1) <= 1.15;
 
   Widget audioLine() => Notice(
     t(selectedAudio ? 'audioPrivate' : 'textOnly'),
@@ -579,7 +592,7 @@ class _SametamShellState extends State<SametamShell> {
             ),
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [pairing(), gap(24), startButton()],
+              children: [pairing(), gap(24), disclosedStart()],
             ),
           )
         else ...[
@@ -596,7 +609,7 @@ class _SametamShellState extends State<SametamShell> {
             ),
           const Rule(),
           pairing(),
-          if (!pinnedStart) ...[gap(20), startButton()],
+          if (!pinnedStart) ...[gap(20), disclosedStart()],
         ],
         const Rule(),
         small(t('disclosure')),
@@ -801,7 +814,7 @@ class _SametamShellState extends State<SametamShell> {
                       if (pinnedStart)
                         Padding(
                           padding: EdgeInsets.fromLTRB(margin, 12, margin, 4),
-                          child: startButton(),
+                          child: disclosedStart(),
                         ),
                       IntrinsicHeight(
                         child: Row(
