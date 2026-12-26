@@ -22,7 +22,7 @@ void main() {
         return pending.future.toJS;
       }).toJSCaptureThis;
       try {
-        final clip = createPlayback();
+        final clip = await acquirePlayback();
         final starting = clip.start(Uint8List.fromList([0, 1]));
         expect(element, isNotNull);
         final node = element!;
