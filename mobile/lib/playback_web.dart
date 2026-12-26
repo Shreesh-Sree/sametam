@@ -19,6 +19,8 @@ extension type _Audio._(JSObject _) implements JSObject {
 
 ReadingPlayback createPlayback() => _WebPlayback();
 
+Future<ReadingPlayback> acquirePlayback() async => createPlayback();
+
 /// A clip owns a browser media element, not a reusable Web Audio context.
 /// Cancellation cannot wait behind a suspended context's resume promise.
 class _WebPlayback implements ReadingPlayback {

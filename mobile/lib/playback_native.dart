@@ -5,7 +5,44 @@ import 'package:audioplayers/audioplayers.dart';
 
 import 'playback_contract.dart';
 
-ReadingPlayback createPlayback() => NativeReadingPlayback(_AudioPlayerClip());
+final _nativePlaybackSlot = NativePlaybackSlot(_AudioPlayerClip.new);
+
+Future<ReadingPlayback> acquirePlayback() => _nativePlaybackSlot.acquire();
+
+/// There is only one process-owned native player slot. If a reader disappears
+/// while cleanup remains retryable, keep the original handle here. A later
+/// reader must retire it before allocating another native player.
+class NativePlaybackSlot {
+  NativePlaybackSlot(this._createPlayer);
+  final NativeClipPlayer Function() _createPlayer;
+  NativeReadingPlayback? _owned;
+  bool _acquiring = false;
+
+  Future<ReadingPlayback> acquire() async {
+    if (_acquiring) throw StateError('Native audio cleanup is already pending');
+    _acquiring = true;
+    try {
+      final old = _owned;
+      if (old != null) {
+        if (!old.retirementTerminal) {
+          await old.retire().timeout(const Duration(seconds: 5));
+        }
+        if (identical(_owned, old)) _owned = null;
+      }
+      late final NativeReadingPlayback clip;
+      clip = NativeReadingPlayback(
+        _createPlayer(),
+        onRetirementSettled: () {
+          if (identical(_owned, clip)) _owned = null;
+        },
+      );
+      _owned = clip;
+      return clip;
+    } finally {
+      _acquiring = false;
+    }
+  }
+}
 
 /// Minimal native driver seam; the retirement coordinator is testable without
 /// constructing a platform player or making a device/media request.
@@ -36,14 +73,20 @@ class _AudioPlayerClip implements NativeClipPlayer {
   bool get canRetryDisposal => _player.state != PlayerState.disposed;
 }
 
-class NativeReadingPlayback implements ReadingPlayback {
-  NativeReadingPlayback(this._player);
+class NativeReadingPlayback
+    implements ReadingPlayback, PlaybackRetirementStatus {
+  NativeReadingPlayback(this._player, {void Function()? onRetirementSettled})
+    : _onRetirementSettled = onRetirementSettled;
   final NativeClipPlayer _player;
+  final void Function()? _onRetirementSettled;
   bool _retired = false;
   bool _disposed = false;
   Future<void>? _cleanup;
   Object? _terminalCleanupError;
   StackTrace? _terminalCleanupStack;
+
+  @override
+  bool get retirementTerminal => _disposed || _terminalCleanupError != null;
 
   @override
   Future<void> get completed => _player.completed;
@@ -81,6 +124,7 @@ class NativeReadingPlayback implements ReadingPlayback {
         try {
           await _player.dispose();
           _disposed = true;
+          _onRetirementSettled?.call();
           attempt.complete();
           return;
         } catch (error, stack) {
@@ -95,14 +139,14 @@ class NativeReadingPlayback implements ReadingPlayback {
           if (!canRetry) {
             _terminalCleanupError = error;
             _terminalCleanupStack = stack;
+            _onRetirementSettled?.call();
           }
           if (!canRetry || !retryRemaining) {
             attempt.completeError(error, stack);
             return;
           }
           // At most one immediate safe retry per shared attempt. The reader
-          // may replace its clip after failed cleanup, so do the bounded
-          // useful retry here instead of relying solely on that reader.
+          // and native slot preserve ownership for a later retry if needed.
           retryRemaining = false;
         }
       }

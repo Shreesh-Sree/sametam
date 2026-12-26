@@ -43,6 +43,111 @@ Future<void> tick() => Future<void>.delayed(Duration.zero);
 void main() {
   final bytes = Uint8List.fromList([1, 2, 3]);
 
+  test(
+    'native slot retains exhausted cleanup across reader replacement',
+    () async {
+      final old = FakeNativeClip(), replacement = FakeNativeClip();
+      var created = 0;
+      final slot = NativePlaybackSlot(() => created++ == 0 ? old : replacement);
+      final failure = StateError('native stop failed');
+      old.disposeActions.addAll(
+        List.generate(
+          4,
+          (_) =>
+              () async => throw failure,
+        ),
+      );
+      final first = await slot.acquire();
+      await first.start(bytes);
+      await expectLater(first.retire(), throwsA(sameAs(failure)));
+      await expectLater(slot.acquire(), throwsA(sameAs(failure)));
+      expect(
+        created,
+        1,
+        reason: 'failed retirement cannot allocate more players',
+      );
+      final next = await slot.acquire();
+      expect(created, 2);
+      expect(old.operations.where((op) => op == 'dispose').length, 5);
+      await next.start(bytes);
+      await next.retire();
+      expect(replacement.operations, ['playMuted', 'unmute', 'dispose']);
+    },
+  );
+
+  test('slot drops terminal failure without unsafe disposal replay', () async {
+    final old = FakeNativeClip(), replacement = FakeNativeClip();
+    var created = 0;
+    final slot = NativePlaybackSlot(() => created++ == 0 ? old : replacement);
+    final first = await slot.acquire();
+    final failure = StateError('terminal cleanup failure');
+    old.disposeActions.add(() async {
+      old.retryable = false;
+      throw failure;
+    });
+    await expectLater(first.retire(), throwsA(sameAs(failure)));
+    final next = await slot.acquire();
+    await next.retire();
+    expect(created, 2);
+    expect(old.operations, ['dispose']);
+    expect(replacement.operations, ['dispose']);
+  });
+
+  test(
+    'concurrent acquisition cannot allocate against pending retirement',
+    () async {
+      final old = FakeNativeClip(), replacement = FakeNativeClip();
+      var created = 0;
+      final slot = NativePlaybackSlot(() => created++ == 0 ? old : replacement);
+      final first = await slot.acquire();
+      final gate = Completer<void>();
+      old.disposeActions.add(() => gate.future);
+      final retiring = first.retire();
+      final acquire = slot.acquire();
+      await expectLater(slot.acquire(), throwsStateError);
+      expect(created, 1);
+      gate.complete();
+      await retiring;
+      final next = await acquire;
+      expect(created, 2);
+      expect(old.operations, ['dispose']);
+      await first.retire(); // late former owner cannot clear replacement.
+      await next.retire();
+      expect(replacement.operations, ['dispose']);
+    },
+  );
+
+  testWidgets(
+    'timed-out native slot acquisition retains the original in-flight cleanup',
+    (tester) async {
+      final old = FakeNativeClip(), replacement = FakeNativeClip();
+      var created = 0;
+      final slot = NativePlaybackSlot(() => created++ == 0 ? old : replacement);
+      final first = await slot.acquire();
+      final gate = Completer<void>();
+      old.disposeActions.add(() => gate.future);
+      final retiring = first.retire();
+      final timed = expectLater(
+        slot.acquire(),
+        throwsA(isA<TimeoutException>()),
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await timed;
+      expect(created, 1);
+      expect(old.operations, ['dispose']);
+      final resumed = slot.acquire();
+      await tester.pump();
+      expect(created, 1);
+      expect(old.operations, ['dispose']);
+      gate.complete();
+      await retiring;
+      final next = await resumed;
+      expect(created, 2);
+      await next.retire();
+      expect(replacement.operations, ['dispose']);
+    },
+  );
+
   test('successful concurrent retirement shares exactly one cleanup', () async {
     final player = FakeNativeClip();
     final gate = Completer<void>();

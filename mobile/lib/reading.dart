@@ -171,7 +171,9 @@ class _ReadingHomeState extends State<ReadingHome> {
     // Detached cleanup cannot block navigation; avoid surfacing a plugin
     // teardown failure as an unhandled asynchronous error.
     final old = playback;
-    if (old != null) unawaited(old.retire().catchError((Object _) {}));
+    if (old != null) {
+      unawaited(retirePlayback(old, detached: true).catchError((Object _) {}));
+    }
     if (widget.previewApi == null) api.dispose();
     super.dispose();
   }
@@ -322,12 +324,47 @@ class _ReadingHomeState extends State<ReadingHome> {
       });
     }
   }, answering: kind == 'answered');
+  Future<void> retirePlayback(
+    ReadingPlayback clip, {
+    bool detached = false,
+  }) async {
+    try {
+      final attempt = clip.retire();
+      await (detached ? attempt : attempt.timeout(const Duration(seconds: 5)));
+      if (identical(playback, clip)) playback = null;
+    } catch (_) {
+      // A timeout or retryable failure must not drop ownership. Only a
+      // driver-confirmed terminal outcome can be released without success.
+      if (clip is PlaybackRetirementStatus &&
+          (clip as PlaybackRetirementStatus).retirementTerminal &&
+          identical(playback, clip)) {
+        playback = null;
+      }
+      rethrow;
+    }
+  }
+
   Future<void> listen(String kind) => action((generation) async {
     final old = session;
     if (old == null || !audioAvailable) return;
+    final previous = playback;
+    if (previous != null) {
+      // Retry the original cleanup before requesting or allocating a new
+      // clip. A retryable failure leaves the original reference in place.
+      await retirePlayback(previous);
+      if (!_active(generation, old)) return;
+    }
     final bytes = await api.audio(old, kind);
     if (!_active(generation, old)) return;
-    final clip = widget.previewPlayback?.call() ?? createPlayback();
+    final clip = widget.previewPlayback?.call() ?? await acquirePlayback();
+    if (!_active(generation, old)) {
+      // Acquiring a native player can await cleanup of a previous reader.
+      // A detached reader may not adopt or start that new player.
+      try {
+        await retirePlayback(clip);
+      } catch (_) {}
+      return;
+    }
     playback = clip;
     try {
       await Future.wait<void>([
@@ -338,8 +375,7 @@ class _ReadingHomeState extends State<ReadingHome> {
       // Each attempt owns its player. Retirement clears the web media source
       // synchronously before the controls are restored, including when the
       // browser's play promise is still pending.
-      await clip.retire().timeout(const Duration(seconds: 5));
-      if (identical(playback, clip)) playback = null;
+      await retirePlayback(clip);
     }
     // Retirement on widget disposal may also settle the completion future.
     // Only an operation still owned by this mounted reader can advance it.
@@ -363,13 +399,18 @@ class _ReadingHomeState extends State<ReadingHome> {
     final old = session;
     if (old != null) await api.delete(old);
     if (!_active(generation, old)) return;
-    if (audioAvailable) {
+    if (audioAvailable || playback != null) {
       // DELETE (or confirmed 404) is authoritative. Optional player
       // teardown cannot turn a confirmed deletion into an apparent failure
       // or indefinitely hold the user inside the reader.
       try {
-        await (widget.previewStopAudio ?? playback?.retire ?? () async {})()
-            .timeout(const Duration(seconds: 5));
+        final stop = widget.previewStopAudio;
+        final clip = playback;
+        if (stop != null) {
+          await stop().timeout(const Duration(seconds: 5));
+        } else if (clip != null) {
+          await retirePlayback(clip);
+        }
       } catch (_) {
         // Widget disposal still performs the normal player cleanup.
       }
