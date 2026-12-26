@@ -38,6 +38,6 @@ Copyright 2026 Sreesanth R.
 - **Original application code and tests:** [Apache License 2.0](LICENSE), SPDX `Apache-2.0`.
 - **Original synthetic story text, AI-assisted draft questions and evidence wording:** [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), SPDX `CC-BY-4.0`, credited to Sreesanth R. (2026). See [fixture attribution](fixtures/README.md).
 - **Generated speech:** the six Sarvam-generated WAVs are **not** covered by either license. See [audio rights](fixtures/audio/RIGHTS.md) for the applicable provider terms and standalone-publication boundary.
-- **Third-party materials:** bundled Noto fonts are `OFL-1.1`; dependencies and generated upstream tooling retain their own licenses.
+- **Third-party materials:** bundled Anek and Tiro fonts are `OFL-1.1`; dependencies and generated upstream tooling retain their own licenses.
 
 See [NOTICE](NOTICE) and [attribution and scope](docs/ATTRIBUTION.md).

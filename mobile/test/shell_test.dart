@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_reading/api.dart';
+import 'package:shared_reading/design/components.dart';
 import 'package:shared_reading/main.dart';
 import 'package:shared_reading/parent_fonts.dart';
 
@@ -276,7 +277,8 @@ void main() {
         find.textContaining('Google sign-in is unavailable'),
         findsOneWidget,
       );
-      expect(find.text('Text-only copy · audio unavailable'), findsOneWidget);
+      // No dead sign-in button where sign-in isn't set up.
+      expect(find.text('Continue with Google'), findsNothing);
       await tapId(t, 'guest-preview');
       expect(find.text('GUEST PREVIEW'), findsOneWidget);
       await tapId(t, 'open-library');
@@ -297,9 +299,7 @@ void main() {
     (t) async {
       viewport(t);
       final h = ShellHarness(multilingual: true, healthFailures: 1);
-      await t.pumpWidget(
-        SametamShell(previewApi: h.api),
-      );
+      await t.pumpWidget(SametamShell(previewApi: h.api));
       await t.pumpAndSettle();
       expect(h.healthCalls, 1);
       await tapId(t, 'guest-preview');
@@ -350,7 +350,7 @@ void main() {
       await t.pumpWidget(SametamShell(previewApi: h.api));
       await t.pumpAndSettle();
       await tapId(t, 'interface-hindi');
-      expect(find.text('Google से जारी रखें'), findsOneWidget);
+      expect(find.text('अतिथि पूर्वावलोकन देखें'), findsOneWidget);
       await tapId(t, 'guest-preview');
       expect(find.text('मुख्य पृष्ठ'), findsOneWidget);
       await tapId(t, 'nav-settings');
@@ -465,12 +465,7 @@ void main() {
       expect(find.textContaining('previous loaded language'), findsOneWidget);
       expect(
         t
-            .widget<ChoiceChip>(
-              find.descendant(
-                of: find.byKey(const ValueKey('parent-hi-IN')),
-                matching: find.byType(ChoiceChip),
-              ),
-            )
+            .widget<LanguageTile>(find.byKey(const ValueKey('parent-hi-IN')))
             .selected,
         isTrue,
       );
@@ -488,9 +483,11 @@ void main() {
   group('real-font prepared question geometry', () {
     setUpAll(() async {
       final families = {
-        'NotoSans': 'latin/NotoSans.ttf',
-        'NotoSansDevanagari': 'hindi/NotoSansDevanagari.ttf',
-        'NotoSansTamil': 'tamil/NotoSansTamil.ttf',
+        'AnekLatin': 'anek_latin/AnekLatin.ttf',
+        'AnekDevanagari': 'anek_devanagari/AnekDevanagari.ttf',
+        'AnekTamil': 'anek_tamil/AnekTamil.ttf',
+        'TiroDevanagariHindi': 'tiro_devanagarihindi/TiroDevanagariHindi.ttf',
+        'TiroTamil': 'tiro_tamil/TiroTamil.ttf',
       };
       for (final entry in families.entries) {
         final loader = FontLoader(entry.key)

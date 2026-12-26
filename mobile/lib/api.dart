@@ -6,22 +6,22 @@ import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
 enum ParentLanguage {
-  hindi('hi-IN', 'Hindi · हिन्दी', 'NotoSansDevanagari'),
-  tamil('ta-IN', 'Tamil · தமிழ்', 'NotoSansTamil'),
-  telugu('te-IN', 'Telugu · తెలుగు', 'NotoSansTelugu'),
-  malayalam('ml-IN', 'Malayalam · മലയാളം', 'NotoSansMalayalam'),
-  kannada('kn-IN', 'Kannada · ಕನ್ನಡ', 'NotoSansKannada'),
-  bengali('bn-IN', 'Bengali · বাংলা', 'NotoSansBengali'),
-  marathi('mr-IN', 'Marathi · मराठी', 'NotoSansDevanagari'),
-  gujarati('gu-IN', 'Gujarati · ગુજરાતી', 'NotoSansGujarati'),
-  punjabi('pa-IN', 'Punjabi · ਪੰਜਾਬੀ', 'NotoSansGurmukhi'),
-  odia('or-IN', 'Odia · ଓଡ଼ିଆ', 'NotoSansOriya');
+  hindi('hi-IN', 'Hindi · हिन्दी', 'AnekDevanagari'),
+  tamil('ta-IN', 'Tamil · தமிழ்', 'AnekTamil'),
+  telugu('te-IN', 'Telugu · తెలుగు', 'AnekTelugu'),
+  malayalam('ml-IN', 'Malayalam · മലയാളം', 'AnekMalayalam'),
+  kannada('kn-IN', 'Kannada · ಕನ್ನಡ', 'AnekKannada'),
+  bengali('bn-IN', 'Bengali · বাংলা', 'AnekBangla'),
+  marathi('mr-IN', 'Marathi · मराठी', 'AnekDevanagari'),
+  gujarati('gu-IN', 'Gujarati · ગુજરાતી', 'AnekGujarati'),
+  punjabi('pa-IN', 'Punjabi · ਪੰਜਾਬੀ', 'AnekGurmukhi'),
+  odia('or-IN', 'Odia · ଓଡ଼ିଆ', 'AnekOdia');
 
   const ParentLanguage(this.code, this.label, this.font);
   final String code, label, font;
   String get englishName => label.split(' · ').first;
   String get nativeName => label.split(' · ').last;
-  bool get coreFont => font == 'NotoSansDevanagari' || font == 'NotoSansTamil';
+  bool get coreFont => font == 'AnekDevanagari' || font == 'AnekTamil';
 
   // These labels are prepared drafts too; independent human review is pending.
   String get draft => switch (this) {
@@ -38,7 +38,7 @@ enum ParentLanguage {
   };
 }
 
-const indicFallback = ['NotoSansDevanagari', 'NotoSansTamil'];
+const indicFallback = ['AnekDevanagari', 'AnekTamil'];
 
 class ReadingReply {
   final String sessionId, phase;
@@ -151,7 +151,8 @@ class ReadingApi {
         return null;
       }
       final available = content['fixture_parent_languages'];
-      if (content.containsKey('fixture_parent_languages') && available is! List) {
+      if (content.containsKey('fixture_parent_languages') &&
+          available is! List) {
         return null;
       }
       final parents = available == null

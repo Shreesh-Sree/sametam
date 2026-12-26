@@ -1,160 +1,197 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'design/buta.dart';
+import 'design/tokens.dart';
+
 abstract final class SilkColors {
-  static const canvas = Color(0xfff1f6f4),
-      paper = Color(0xfffbfdfc),
-      ink = Color(0xff0b2420),
-      silk = Color(0xff005f55),
-      deep = Color(0xff00453d),
-      pink = Color(0xffc80f50),
-      zari = Color(0xffffcb2e),
-      lit = Color(0xffffd65a);
+  static const canvas = Color(0xfff3efe4),
+      paper = Color(0xfffcfaf4),
+      ink = Color(0xff1f1b16),
+      silk = Color(0xff005a50),
+      deep = Color(0xff00433b),
+      pink = Color(0xffb8104a),
+      zari = Color(0xfff2c230),
+      lit = Color(0xfffbe08a);
 }
 
+/// One length of silk: a green body, a woven temple border and a zari thread.
+/// It covers the page until a grown-up and child lift it together.
 class SilkPainter extends CustomPainter {
-  const SilkPainter({this.fold = 0, this.leftLift = 0, this.rightLift = 0});
-  final double fold, leftLift, rightLift;
+  const SilkPainter({
+    this.fold = 0,
+    this.leftLift = 0,
+    this.rightLift = 0,
+    this.border = 26,
+    this.peek = 0,
+    this.woven = false,
+    this.backing = SilkColors.paper,
+    this.maxLift = 48,
+  });
+
+  /// 0 hangs flat, 1 is gathered into pleats.
+  final double fold;
+  final double leftLift, rightLift, border, maxLift;
+
+  /// A strip of blank page left showing under the resting hem.
+  final double peek;
+
+  /// Weaves a quiet flower into the body, tone on tone.
+  final bool woven;
+
+  /// What shows where the hem has risen. It is always blank.
+  final Color? backing;
+
   @override
   void paint(Canvas c, Size size) {
     final w = size.width, h = size.height;
+    if (w <= 0 || h <= 0) return;
     final f = fold.clamp(0.0, 1.0).toDouble();
-    c.drawRect(Offset.zero & size, Paint()..color = SilkColors.silk);
-    final grain = Paint()..color = SilkColors.deep.withValues(alpha: .23);
-    for (double x = 1; x < w; x += 5) {
-      c.drawRect(Rect.fromLTWH(x, 0, 1, h), grain);
+    final limit = math.min(maxLift, h);
+    double hem(double x) =>
+        h -
+        (peek + leftLift * (1 - x / w) + rightLift * x / w).clamp(0.0, limit);
+    if (backing != null) {
+      c.drawRect(Offset.zero & size, Paint()..color = backing!);
     }
+    final body = Path()
+      ..lineTo(w, 0)
+      ..lineTo(w, hem(w))
+      ..lineTo(0, hem(0))
+      ..close();
+    c.save();
+    c.clipPath(body);
+    c.drawRect(Offset.zero & size, Paint()..color = SilkColors.silk);
+    // Soft vertical falls, the way a hanging sari catches light.
+    final falls = math.max(3, (w / 130).round());
+    c.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset.zero,
+          Offset(w / falls, 0),
+          [
+            SilkColors.deep.withValues(alpha: .62),
+            SilkColors.silk.withValues(alpha: 0),
+            SilkColors.deep.withValues(alpha: .28),
+            SilkColors.deep.withValues(alpha: .62),
+          ],
+          const [0, .42, .78, 1],
+          TileMode.repeated,
+        ),
+    );
+    final warp = Paint()
+      ..color = SilkColors.deep.withValues(alpha: .22)
+      ..strokeWidth = 1;
+    for (double x = 1.5; x < w; x += 4) {
+      c.drawLine(Offset(x, 0), Offset(x, h), warp);
+    }
+    if (woven && h > 420) {
+      // One tone-on-tone flower woven into the body, below the question.
+      final tall = math.min(h * .5, w * .95);
+      c.save();
+      c.translate(w - tall * .62, h * .3);
+      ButaPainter.draw(
+        c,
+        Offset.zero & Size(tall * .72, tall),
+        const Color(0xff0a665b),
+        const Color(0xff0a665b),
+        SilkColors.silk,
+      );
+      c.restore();
+    }
+    final edge = math.min(border, h * .4), tooth = edge * .62;
     if (f > 0) {
-      final shadow = Paint()..color = SilkColors.deep.withValues(alpha: .3 * f);
-      for (int i = 0; i < 8; i++) {
-        final x = w * i / 8;
-        c.drawPath(
-          Path()
-            ..moveTo(x, 0)
-            ..lineTo(x + w / 16, h)
-            ..lineTo(x + w / 8, h)
-            ..close(),
-          shadow,
+      const pleats = 4;
+      final area = h - edge - tooth;
+      for (int i = 0; i < pleats; i++) {
+        final top = area * i / pleats, bottom = area * (i + 1) / pleats;
+        c.drawRect(
+          Rect.fromLTRB(0, top, w, bottom),
+          Paint()
+            ..shader = ui.Gradient.linear(
+              Offset(0, top),
+              Offset(0, bottom),
+              [
+                SilkColors.paper.withValues(alpha: .13 * f),
+                SilkColors.deep.withValues(alpha: 0),
+                SilkColors.ink.withValues(alpha: .34 * f),
+              ],
+              const [0, .3, 1],
+            ),
         );
       }
     }
-    final border = math.min(31.0, h * .34);
-    final tooth = math.min(13.0, border * .55);
-    // The lifted hem moves over an opaque silk backing, never the answer.
-    double rise(double x) => (leftLift * (1 - x / w) + rightLift * x / w)
-        .clamp(0.0, math.min(48.0, h / 7))
-        .toDouble();
-    double hem(double x) => h - rise(x);
-    double seam(double x) => hem(x) - border;
-    final band = Path()..moveTo(0, seam(0));
-    final stitch = Path()..moveTo(0, seam(0));
-    for (int i = 0; i < 13; i++) {
-      final x = w * i / 13, next = w * (i + 1) / 13, mid = (x + next) / 2;
-      band
-        ..lineTo(mid, seam(mid) - tooth)
-        ..lineTo(next, seam(next));
-      stitch
-        ..lineTo(mid, seam(mid) - tooth)
-        ..lineTo(next, seam(next));
+    double seam(double x) => hem(x) - edge;
+    final count = math.max(6, (w / 24).round());
+    final band = Path()..moveTo(0, seam(0)),
+        stitch = Path()..moveTo(0, seam(0));
+    for (int i = 0; i < count; i++) {
+      final x = w * i / count, next = w * (i + 1) / count, mid = (x + next) / 2;
+      for (final p in [band, stitch]) {
+        p
+          ..lineTo(mid, seam(mid) - tooth)
+          ..lineTo(next, seam(next));
+      }
     }
     band
       ..lineTo(w, hem(w))
       ..lineTo(0, hem(0))
       ..close();
-    final backing = Path()
-      ..moveTo(0, hem(0))
-      ..lineTo(w, hem(w))
-      ..lineTo(w, h)
-      ..lineTo(0, h)
-      ..close();
-    c.drawPath(backing, Paint()..color = SilkColors.deep);
     c.drawPath(band, Paint()..color = SilkColors.pink);
     c.drawPath(
       stitch,
       Paint()
         ..color = SilkColors.zari
-        ..strokeWidth = 2.5
+        ..strokeWidth = 1.6
         ..style = PaintingStyle.stroke
         ..strokeJoin = StrokeJoin.round,
     );
-    c.drawLine(
-      Offset(0, hem(0) - 4),
-      Offset(w, hem(w) - 4),
-      Paint()
-        ..color = SilkColors.zari
-        ..strokeWidth = 1.5,
-    );
+    for (final (gap, weight) in [(7.0, 3.0), (2.0, 1.2)]) {
+      c.drawLine(
+        Offset(0, hem(0) - gap),
+        Offset(w, hem(w) - gap),
+        Paint()
+          ..color = SilkColors.zari
+          ..strokeWidth = weight,
+      );
+    }
+    c.restore();
   }
 
   @override
   bool shouldRepaint(covariant SilkPainter old) =>
       old.fold != fold ||
       old.leftLift != leftLift ||
-      old.rightLift != rightLift;
+      old.rightLift != rightLift ||
+      old.border != border ||
+      old.peek != peek ||
+      old.woven != woven ||
+      old.backing != backing ||
+      old.maxLift != maxLift;
 }
 
-/// Decorative botanical paper motif, not a picture of any answer or event.
-/// It is presented only beside the server-verified evidence line.
-class GardenPageArt extends CustomPainter {
-  const GardenPageArt();
-  @override
-  void paint(Canvas c, Size size) {
-    final w = size.width, h = size.height;
-    c.drawRect(Offset.zero & size, Paint()..color = SilkColors.paper);
-    final pale = Paint()..color = SilkColors.silk.withValues(alpha: .12);
-    final leaf = Path()
-      ..moveTo(0, h * .83)
-      ..cubicTo(w * .14, h * .18, w * .48, h * .04, w * .72, 0)
-      ..cubicTo(w * .61, h * .63, w * .35, h * .95, 0, h)
-      ..close();
-    c.drawPath(leaf, pale);
-    final canopy = Path()
-      ..moveTo(w, h * .15)
-      ..cubicTo(w * .80, h * .07, w * .63, h * .34, w * .53, h)
-      ..lineTo(w, h)
-      ..close();
-    c.drawPath(canopy, Paint()..color = SilkColors.deep.withValues(alpha: .16));
-    final ink = Paint()
-      ..color = SilkColors.silk
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.7;
-    c.drawPath(
-      Path()
-        ..moveTo(0, h * .93)
-        ..cubicTo(w * .25, h * .65, w * .40, h * .38, w * .72, 0),
-      ink,
-    );
-    c.drawPath(
-      Path()
-        ..moveTo(w * .53, h)
-        ..cubicTo(w * .65, h * .48, w * .8, h * .29, w, h * .15),
-      ink,
-    );
-    c.drawLine(
-      Offset(0, h - 2),
-      Offset(w, h - 2),
-      Paint()
-        ..color = SilkColors.zari
-        ..strokeWidth = 2,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant GardenPageArt oldDelegate) => false;
+/// The printed selvedge shown beside the verified line. It is decoration and
+/// never a picture of an answer or event.
+class GardenPageArt extends ButaBorder {
+  const GardenPageArt() : super(ground: SilkColors.paper);
 }
 
+/// The running stitch that joins the book's line to its meaning.
 class StitchPainter extends CustomPainter {
+  const StitchPainter();
   @override
   void paint(Canvas c, Size s) {
     final p = Paint()
-      ..color = SilkColors.deep
-      ..strokeWidth = 2
+      ..color = SilkColors.pink
+      ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round;
-    for (double y = 0; y < s.height; y += 8) {
+    for (double y = 1; y < s.height; y += 9) {
       c.drawLine(
         Offset(s.width / 2, y),
-        Offset(s.width / 2, math.min(y + 3, s.height)),
+        Offset(s.width / 2, math.min(y + 4.5, s.height)),
         p,
       );
     }
@@ -164,52 +201,97 @@ class StitchPainter extends CustomPainter {
   bool shouldRepaint(covariant StitchPainter old) => false;
 }
 
+/// The cloth after the lift. It draws up from the whole screen into pleats
+/// along the top edge. The server has already released the page by then.
 class GatheredCloth extends StatelessWidget {
   const GatheredCloth({
     super.key,
     required this.reduceMotion,
     required this.position,
+    this.total = 3,
   });
   final bool reduceMotion;
-  final int position;
+  final int position, total;
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
     key: ValueKey('gather-$position'),
     tween: Tween(begin: reduceMotion ? 0.0 : 1.0, end: 0.0),
-    duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 650),
-    curve: Curves.easeOutBack,
+    duration: reduceMotion ? Duration.zero : Pace.lift,
+    curve: Pace.ease,
     builder: (context, t, child) {
       final extent = t.clamp(0.0, 1.0).toDouble();
+      final rest =
+          92.0 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+      final open = math.max(0.0, MediaQuery.sizeOf(context).height - rest);
       return Semantics(
         identifier: 'gathered-cloth',
         child: ClipRect(
           child: SizedBox(
             key: const ValueKey('gathered-cloth'),
-            height:
-                (92.0 *
-                    MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0)) +
-                218 * extent,
+            height: rest + open * extent,
             width: double.infinity,
             child: CustomPaint(
-              painter: SilkPainter(fold: 1 - extent),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 0),
-                  child: Text(
-                    'समेतम · $position / 3',
-                    style: const TextStyle(
-                      color: SilkColors.paper,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
+              painter: SilkPainter(fold: 1 - extent, border: 18),
+              child: child,
             ),
           ),
         ),
       );
     },
+    child: Align(
+      alignment: Alignment.topLeft,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(Space.margin(context), 14, 22, 0),
+        child: StitchProgress(position: position, total: total),
+      ),
+    ),
+  );
+}
+
+/// Where the family is in the story: three stitches, filled as they go.
+class StitchProgress extends StatelessWidget {
+  const StitchProgress({
+    super.key,
+    required this.position,
+    required this.total,
+    this.onPaper = false,
+  });
+  final int position, total;
+  final bool onPaper;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'सवाल $position / $total. Question $position of $total',
+    excludeSemantics: true,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (int i = 1; i <= total; i++)
+          Container(
+            width: 28,
+            height: 5,
+            margin: const EdgeInsets.only(right: 6),
+            decoration: BoxDecoration(
+              color: i <= position
+                  ? (onPaper ? SilkColors.silk : SilkColors.zari)
+                  : (onPaper
+                        ? SilkColors.silk.withValues(alpha: .22)
+                        : SilkColors.paper.withValues(alpha: .3)),
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            '$position / $total',
+            style: Face.ui(
+              16,
+              color: onPaper ? SilkColors.ink : SilkColors.paper,
+              weight: FontWeight.w600,
+              height: 1.2,
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 }

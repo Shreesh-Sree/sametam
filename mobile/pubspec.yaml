@@ -16,30 +16,59 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   fonts:
-    - family: NotoSans
+    - family: AnekLatin
       fonts:
-        - asset: fonts/latin/NotoSans.ttf
-    - family: NotoSansDevanagari
+        - asset: fonts/anek_latin/AnekLatin.ttf
+    - family: AnekDevanagari
       fonts:
-        - asset: fonts/hindi/NotoSansDevanagari.ttf
-    - family: NotoSansTamil
+        - asset: fonts/anek_devanagari/AnekDevanagari.ttf
+    - family: AnekTamil
       fonts:
-        - asset: fonts/tamil/NotoSansTamil.ttf
+        - asset: fonts/anek_tamil/AnekTamil.ttf
+    - family: TiroDevanagariHindi
+      fonts:
+        - asset: fonts/tiro_devanagarihindi/TiroDevanagariHindi.ttf
+    - family: TiroTamil
+      fonts:
+        - asset: fonts/tiro_tamil/TiroTamil.ttf
+    - family: NameTelugu
+      fonts:
+        - asset: fonts/names/NameTelugu.ttf
+    - family: NameMalayalam
+      fonts:
+        - asset: fonts/names/NameMalayalam.ttf
+    - family: NameKannada
+      fonts:
+        - asset: fonts/names/NameKannada.ttf
+    - family: NameBangla
+      fonts:
+        - asset: fonts/names/NameBangla.ttf
+    - family: NameGujarati
+      fonts:
+        - asset: fonts/names/NameGujarati.ttf
+    - family: NameGurmukhi
+      fonts:
+        - asset: fonts/names/NameGurmukhi.ttf
+    - family: NameOdia
+      fonts:
+        - asset: fonts/names/NameOdia.ttf
   assets:
-    - fonts/telugu/NotoSansTelugu.ttf
-    - fonts/malayalam/NotoSansMalayalam.ttf
-    - fonts/kannada/NotoSansKannada.ttf
-    - fonts/bengali/NotoSansBengali.ttf
-    - fonts/gujarati/NotoSansGujarati.ttf
-    - fonts/gurmukhi/NotoSansGurmukhi.ttf
-    - fonts/oriya/NotoSansOriya.ttf
-    - fonts/bengali/OFL.txt
-    - fonts/gujarati/OFL.txt
-    - fonts/gurmukhi/OFL.txt
-    - fonts/oriya/OFL.txt
-    - fonts/telugu/OFL.txt
-    - fonts/malayalam/OFL.txt
-    - fonts/kannada/OFL.txt
-    - fonts/latin/OFL.txt
-    - fonts/hindi/OFL.txt
-    - fonts/tamil/OFL.txt
+    - fonts/anek_telugu/AnekTelugu.ttf
+    - fonts/anek_telugu/OFL.txt
+    - fonts/anek_malayalam/AnekMalayalam.ttf
+    - fonts/anek_malayalam/OFL.txt
+    - fonts/anek_kannada/AnekKannada.ttf
+    - fonts/anek_kannada/OFL.txt
+    - fonts/anek_bangla/AnekBangla.ttf
+    - fonts/anek_bangla/OFL.txt
+    - fonts/anek_gujarati/AnekGujarati.ttf
+    - fonts/anek_gujarati/OFL.txt
+    - fonts/anek_gurmukhi/AnekGurmukhi.ttf
+    - fonts/anek_gurmukhi/OFL.txt
+    - fonts/anek_odia/AnekOdia.ttf
+    - fonts/anek_odia/OFL.txt
+    - fonts/anek_latin/OFL.txt
+    - fonts/anek_devanagari/OFL.txt
+    - fonts/anek_tamil/OFL.txt
+    - fonts/tiro_devanagarihindi/OFL.txt
+    - fonts/tiro_tamil/OFL.txt

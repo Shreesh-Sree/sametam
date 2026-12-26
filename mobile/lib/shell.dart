@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'parent_fonts.dart';
 import 'reading.dart' show ReadingHome, brand;
-import 'silk.dart';
+import 'design/components.dart';
+import 'design/cover.dart';
+import 'design/tokens.dart';
 import 'shell_copy.dart';
 
 enum ShellPage { welcome, home, library, settings, reading }
@@ -97,475 +99,511 @@ class _SametamShellState extends State<SametamShell> {
     }
   }
 
-  String choiceName(ParentLanguage parent) {
-    if (parent.coreFont || parent == parentLanguage) return parent.nativeName;
-    final translated = <ParentLanguage, List<String>>{
-      ParentLanguage.telugu: ['तेलुगू', 'தெலுங்கு'],
-      ParentLanguage.malayalam: ['मलयालम', 'மலையாளம்'],
-      ParentLanguage.kannada: ['कन्नड़', 'கன்னடம்'],
-      ParentLanguage.bengali: ['बंगाली', 'வங்காளம்'],
-      ParentLanguage.gujarati: ['गुजराती', 'குஜராத்தி'],
-      ParentLanguage.punjabi: ['पंजाबी', 'பஞ்சாபி'],
-      ParentLanguage.odia: ['ओड़िया', 'ஒடியா'],
-    };
-    return language == InterfaceLanguage.english
-        ? parent.englishName
-        : translated[parent]![language.index - 1];
-  }
+  // Presentation only below this line. State and rules live above.
 
-  TextStyle choiceStyle(ParentLanguage parent) => TextStyle(
-    fontFamilyFallback: [
-      if (parent == parentLanguage) parent.font,
-      ...indicFallback,
-    ],
-  );
+  static const nameFont = {
+    ParentLanguage.telugu: 'NameTelugu',
+    ParentLanguage.malayalam: 'NameMalayalam',
+    ParentLanguage.kannada: 'NameKannada',
+    ParentLanguage.bengali: 'NameBangla',
+    ParentLanguage.gujarati: 'NameGujarati',
+    ParentLanguage.punjabi: 'NameGurmukhi',
+    ParentLanguage.odia: 'NameOdia',
+  };
 
   Widget gap([double h = 16]) => SizedBox(height: h);
   Widget text(
     String s, {
-    double size = 15,
-    Color color = SilkColors.ink,
+    double size = 16,
+    Color color = Tone.ink,
     FontWeight weight = FontWeight.w400,
+    double height = 1.45,
   }) => Text(
     s,
-    style: TextStyle(
-      fontSize: size,
-      height: 1.5,
-      color: color,
-      fontWeight: weight,
-    ),
+    style: Face.ui(size, color: color, weight: weight, height: height),
   );
-  Widget title(String s, {Color color = SilkColors.ink, double size = 34}) =>
-      Text(
-        s,
-        style: TextStyle(
-          color: color,
-          fontSize: size,
-          height: 1.22,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -.65,
-        ),
+  Widget small(String s) => text(s, size: 14.5, color: Tone.quiet);
+  Widget title(String s, {double size = 34, Color color = Tone.ink}) =>
+      Semantics(
+        header: true,
+        child: Text(s, style: Face.book(size, color: color)),
       );
   Widget button(
     String id,
     String label,
     VoidCallback? run, {
-    bool secondary = false,
+    ActionTone tone = ActionTone.primary,
     IconData? icon,
-  }) => Semantics(
+  }) => SametamAction(
     key: ValueKey(id),
-    identifier: id,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 60),
-      child: secondary
-          ? OutlinedButton(
-              onPressed: run,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: SilkColors.deep,
-                side: const BorderSide(color: SilkColors.deep, width: 1.4),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 15,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: buttonLabel(label, icon),
-            )
-          : FilledButton(
-              onPressed: run,
-              style: FilledButton.styleFrom(
-                backgroundColor: SilkColors.deep,
-                foregroundColor: SilkColors.paper,
-                disabledBackgroundColor: const Color(0xffd8e5e1),
-                disabledForegroundColor: SilkColors.deep,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 15,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: buttonLabel(label, icon),
-            ),
-    ),
+    id: id,
+    label: label,
+    onPressed: run,
+    tone: tone,
+    icon: icon,
   );
-  Widget buttonLabel(String s, IconData? icon) => Row(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      if (icon != null) ...[Icon(icon, size: 21), const SizedBox(width: 10)],
-      Flexible(
-        child: Text(
-          s,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            height: 1.35,
-          ),
+
+  Widget languagePicker({bool onCloth = false}) =>
+      InlineChoice<InterfaceLanguage>(
+        options: const [
+          (InterfaceLanguage.english, 'English'),
+          (InterfaceLanguage.hindi, 'हिन्दी'),
+          (InterfaceLanguage.tamil, 'தமிழ்'),
+        ],
+        value: language,
+        onCloth: onCloth,
+        idFor: (lang) => 'interface-${lang.name}',
+        onChanged: (lang) => setState(() => language = lang),
+      );
+
+  Widget wordmark({double size = 30, Color color = Tone.ink}) => Text.rich(
+    TextSpan(
+      text: brand,
+      children: [
+        TextSpan(
+          text: '  समेतम्',
+          style: TextStyle(fontSize: size * .72),
         ),
+      ],
+    ),
+    style: Face.book(size, color: color, height: 1.25),
+  );
+
+  Widget welcomeWords() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      title(t('welcome'), size: Space.isWide(context) ? 46 : 36),
+      gap(12),
+      text(t('intro'), size: 17),
+      gap(24),
+      button(
+        'guest-preview',
+        t('guest'),
+        () => go(ShellPage.home),
+        icon: Icons.menu_book_outlined,
       ),
+      gap(8),
+      small(t('guestNote')),
+      const Rule(),
+      // A button that can't work is only shown where sign-in is set up.
+      if (authConfigured) ...[
+        button('google-sign-in', t('google'), null),
+        gap(8),
+      ],
+      small(t(authConfigured ? 'authClientUnavailable' : 'authUnavailable')),
+      gap(12),
+      small(t('disclosure')),
     ],
   );
-  Widget languagePicker() => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      for (final (lang, name) in [
-        (InterfaceLanguage.english, 'English'),
-        (InterfaceLanguage.hindi, 'हिन्दी'),
-        (InterfaceLanguage.tamil, 'தமிழ்'),
-      ])
-        Semantics(
-          key: ValueKey('interface-${lang.name}'),
-          identifier: 'interface-${lang.name}',
-          child: ChoiceChip(
-            label: Text(
-              name,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            selected: language == lang,
-            selectedColor: SilkColors.lit,
-            labelPadding: const EdgeInsets.symmetric(
-              horizontal: 9,
-              vertical: 7,
-            ),
-            materialTapTargetSize: MaterialTapTargetSize.padded,
-            onSelected: (_) => setState(() => language = lang),
-          ),
-        ),
-    ],
-  );
-  Widget garden({double height = 145}) => ExcludeSemantics(
-    child: SizedBox(
-      height: height,
-      width: double.infinity,
-      child: CustomPaint(painter: const GardenPainter()),
-    ),
-  );
-  Widget silkHeader(String heading) => CustomPaint(
-    painter: const SilkPainter(),
+
+  Widget clothWords() => Align(
+    alignment: Alignment.topLeft,
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 50),
+      padding: EdgeInsets.fromLTRB(
+        Space.margin(context),
+        18 + MediaQuery.paddingOf(context).top,
+        12,
+        0,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: text(
-                  brand,
-                  size: 22,
-                  color: SilkColors.zari,
-                  weight: FontWeight.w800,
-                ),
-              ),
-              const Icon(
-                Icons.auto_stories_rounded,
-                color: SilkColors.zari,
-                size: 25,
-              ),
-            ],
+          wordmark(size: 34, color: Tone.sheet),
+          gap(2),
+          Transform.translate(
+            offset: const Offset(-10, 0),
+            child: languagePicker(onCloth: true),
           ),
-          gap(8),
-          title(heading, color: SilkColors.paper, size: 29),
         ],
       ),
     ),
   );
+
   Widget welcome() => Scaffold(
-    body: SafeArea(
-      left: false,
-      right: false,
-      child: SingleChildScrollView(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                CustomPaint(
-                  painter: const SilkPainter(),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 22, 24, 47),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        text(
-                          brand,
-                          size: 26,
-                          color: SilkColors.zari,
-                          weight: FontWeight.w800,
-                        ),
-                        gap(16),
-                        title(t('welcome'), color: SilkColors.paper, size: 42),
-                        gap(9),
-                        text(
-                          t('tagline'),
-                          size: 17,
-                          color: SilkColors.paper,
-                          weight: FontWeight.w600,
-                        ),
-                        gap(12),
-                        garden(height: 112),
-                      ],
+    body: LayoutBuilder(
+      builder: (context, box) {
+        final margin = Space.margin(context);
+        final scale = MediaQuery.textScalerOf(context).scale(1);
+        final wide = Space.isWide(context);
+        if (wide && box.maxWidth > box.maxHeight) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 9, child: LiftedSilk(child: clothWords())),
+              Expanded(
+                flex: 11,
+                child: SafeArea(
+                  left: false,
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: margin,
+                        vertical: 32,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        child: welcomeWords(),
+                      ),
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 22, 24, 30),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      text(t('intro'), size: 16),
-                      gap(17),
-                      button(
-                        'google-sign-in',
-                        t('google'),
-                        null,
-                        icon: Icons.account_circle_outlined,
-                      ),
-                      gap(8),
-                      text(
-                        t(
-                          authConfigured
-                              ? 'authClientUnavailable'
-                              : 'authUnavailable',
-                        ),
-                        size: 13,
-                      ),
-                      gap(18),
-                      button(
-                        'guest-preview',
-                        t('guest'),
-                        () => go(ShellPage.home),
-                        secondary: true,
-                        icon: Icons.arrow_forward_rounded,
-                      ),
-                      gap(8),
-                      text(t('guestNote'), size: 13),
-                      gap(8),
-                      text(
-                        t(selectedAudio ? 'audioPrivate' : 'textOnly'),
-                        size: 13,
-                      ),
-                      gap(20),
-                      text(t('interface'), size: 15, weight: FontWeight.w700),
-                      gap(8),
-                      languagePicker(),
-                      gap(20),
-                      text(t('disclosure'), size: 13),
-                    ],
+              ),
+            ],
+          );
+        }
+        final hero =
+            (box.maxHeight * (wide ? .5 : .42)).clamp(
+              250.0,
+              wide ? 720.0 : 390.0,
+            ) +
+            (scale - 1) * 90;
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: hero,
+                child: LiftedSilk(child: clothWords()),
+              ),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    margin,
+                    wide ? 40 : 20,
+                    margin,
+                    28,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      child: welcomeWords(),
+                    ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ),
-      ),
+        );
+      },
     ),
   );
-  Widget divider() =>
-      const Divider(color: Color(0xffb9cec7), height: 32, thickness: 1);
-  Widget pairing() => Column(
+
+  Widget fact(String label, String value, {String? family}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      text(label, size: 14, color: Tone.quiet, height: 1.35),
+      Text(
+        value,
+        style: Face.ui(
+          18,
+          weight: FontWeight.w600,
+          height: 1.35,
+        ).copyWith(fontFamilyFallback: [?family, ...Face.uiFallback]),
+      ),
+    ],
+  );
+
+  Widget pair() {
+    final facts = [
+      fact(t('source'), t('tamil')),
+      fact(
+        t('listening'),
+        parentLanguage == ParentLanguage.hindi
+            ? t('hindi')
+            : parentLanguage.label,
+        family: parentLanguage.font,
+      ),
+    ];
+    if (MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [facts[0], gap(10), facts[1]],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: facts[0]),
+        const SizedBox(width: 16),
+        Expanded(child: facts[1]),
+      ],
+    );
+  }
+
+  /// The ten reading languages, each in its own script.
+  Widget pairing({bool heading = true}) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                text(t('source'), size: 12, weight: FontWeight.w700),
-                gap(4),
-                text(t('tamil'), size: 17, weight: FontWeight.w800),
-              ],
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(12, 17, 12, 0),
-            child: Icon(Icons.arrow_forward_rounded, color: SilkColors.deep),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                text(t('listening'), size: 12, weight: FontWeight.w700),
-                gap(4),
-                Text(
-                  parentLanguage == ParentLanguage.hindi
-                      ? t('hindi')
-                      : parentLanguage.label,
-                  style: choiceStyle(parentLanguage).copyWith(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: SilkColors.ink,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      gap(10),
-      text(t('fixed'), size: 13),
-      gap(10),
-      if (healthPending) text(t('healthLoading'), size: 13),
-      if (healthFailed || (!healthPending && supportedParents.isEmpty)) ...[
-        text(t(healthFailed ? 'healthRetry' : 'healthEmpty'), size: 13),
+      pair(),
+      gap(24),
+      if (heading) ...[title(t('pick'), size: 26), gap(14)],
+      if (healthPending) ...[
+        const LinearProgressIndicator(
+          minHeight: 2,
+          color: Tone.silk,
+          backgroundColor: Tone.rule,
+        ),
         gap(8),
+        small(t('healthLoading')),
+      ],
+      if (healthFailed || (!healthPending && supportedParents.isEmpty)) ...[
+        Notice(t(healthFailed ? 'healthRetry' : 'healthEmpty'), trouble: true),
+        gap(12),
         button(
           'retry-capabilities',
           t('retryCapabilities'),
           refreshCapabilities,
-          secondary: true,
+          tone: ActionTone.secondary,
+          icon: Icons.refresh_rounded,
         ),
       ],
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      if (supportedParents.isNotEmpty) ...[
+        KeyedSubtree(
+          key: const ValueKey('languages-draft'),
+          child: small(t('allDraft')),
+        ),
+        gap(10),
+      ],
+      TileGrid(
         children: [
           for (final parent in ParentLanguage.values)
             if (supportedParents.contains(parent))
-              Semantics(
-                identifier: 'parent-${parent.code}',
+              LanguageTile(
                 key: ValueKey('parent-${parent.code}'),
-                child: ChoiceChip(
-                  label: Text(
-                    '${choiceName(parent)} · Unchecked draft',
-                    style: choiceStyle(parent),
-                  ),
-                  selected: parentLanguage == parent,
-                  onSelected: loadingParent == null
-                      ? (_) => chooseParent(parent)
-                      : null,
-                ),
+                id: 'parent-${parent.code}',
+                native: parent.nativeName,
+                name: parent.englishName,
+                note: 'Unchecked draft',
+                family: nameFont[parent] ?? parent.font,
+                selected: parentLanguage == parent,
+                loading: loadingParent == parent,
+                onTap: loadingParent == null
+                    ? () => chooseParent(parent)
+                    : null,
               ),
         ],
       ),
-      gap(8),
-      if (loadingParent != null) ...[
-        const LinearProgressIndicator(),
-        text(t('fontLoading'), size: 13),
-      ],
-      if (fontError != null)
-        text(
-          fontError!,
-          size: 13,
-          color: SilkColors.pink,
-          weight: FontWeight.w700,
+      gap(12),
+      if (loadingParent != null) small(t('fontLoading')),
+      if (fontError != null) Notice(fontError!, trouble: true),
+      Text(
+        '${parentLanguage.nativeName} · Unchecked draft',
+        style: Face.ui(15, weight: FontWeight.w600).copyWith(
+          fontFamilyFallback: [parentLanguage.font, ...Face.uiFallback],
         ),
-      text(t('draft'), size: 13),
+      ),
+      small(t('draft')),
     ],
   );
-  Widget story({required bool featured}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+
+  bool get canStart =>
+      supportedParents.contains(parentLanguage) &&
+      !healthPending &&
+      loadingParent == null;
+
+  Widget startButton() => button(
+    'start-story',
+    t('start'),
+    canStart ? () => go(ShellPage.reading) : null,
+    icon: Icons.arrow_forward_rounded,
+  );
+
+  Widget step(int number, String name, String help) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      garden(height: featured ? 128 : 166),
-      gap(16),
-      title(t('garden'), size: 28),
-      gap(8),
-      text(t('gardenDesc')),
-      divider(),
-      pairing(),
-      gap(13),
-      Row(
+      SizedBox(
+        width: 38,
+        child: ExcludeSemantics(
+          child: Text('$number', style: Face.book(30, color: Tone.silk)),
+        ),
+      ),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            text(t(name), size: 18, weight: FontWeight.w700, height: 1.3),
+            text(t(help), color: Tone.quiet),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  /// How a turn goes. It is a real sequence, so it is numbered.
+  Widget steps() {
+    final all = [
+      step(1, 'stepAsk', 'stepAskHelp'),
+      step(2, 'stepAnswer', 'stepAnswerHelp'),
+      step(3, 'stepLift', 'stepLiftHelp'),
+    ];
+    if (Space.isWide(context) &&
+        MediaQuery.textScalerOf(context).scale(1) < 1.4) {
+      return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            selectedAudio
-                ? Icons.volume_up_outlined
-                : Icons.volume_off_outlined,
-            size: 20,
-            color: SilkColors.deep,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: text(
-              t(selectedAudio ? 'audioPrivate' : 'textOnly'),
-              size: 13,
-            ),
-          ),
+          for (final (i, one) in all.indexed) ...[
+            if (i > 0) const SizedBox(width: 20),
+            Expanded(child: one),
+          ],
         ],
-      ),
-      gap(18),
-      button(
-        featured ? 'open-library' : 'start-story',
-        t(featured ? 'openLibrary' : 'start'),
-        featured ||
-                (supportedParents.contains(parentLanguage) &&
-                    !healthPending &&
-                    loadingParent == null)
-            ? () => go(featured ? ShellPage.library : ShellPage.reading)
-            : null,
-        icon: Icons.arrow_forward_rounded,
+      );
+    }
+    return Column(
+      children: [
+        for (final (i, one) in all.indexed) ...[if (i > 0) gap(18), one],
+      ],
+    );
+  }
+
+  Widget masthead() => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      Flexible(child: wordmark(size: 24)),
+      const SizedBox(width: 12),
+      Flexible(
+        child: Text(
+          t('guestOnly'),
+          textAlign: TextAlign.end,
+          style: Face.ui(
+            13,
+            color: Tone.quiet,
+            weight: FontWeight.w600,
+            height: 1.3,
+          ),
+        ),
       ),
     ],
   );
-  Widget home() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      silkHeader(t('homeTitle')),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(24, 22, 24, 30),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+
+  /// One column on phones; picture and words side by side on tablets.
+  Widget spread(Widget picture, Widget words) {
+    if (!Space.isWide(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [picture, gap(28), words],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: 5, child: picture),
+        const SizedBox(width: 44),
+        Expanded(flex: 6, child: words),
+      ],
+    );
+  }
+
+  Widget home() {
+    final wide = Space.isWide(context);
+    final open = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (wide) ...[title(t('homeTitle'), size: 46), gap(36)],
+        title(t('garden'), size: 28),
+        gap(4),
+        text(t('gardenDesc'), color: Tone.quiet),
+        gap(18),
+        button(
+          'open-library',
+          t('openLibrary'),
+          () => go(ShellPage.library),
+          icon: Icons.menu_book_outlined,
+        ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        masthead(),
+        gap(wide ? 48 : 24),
+        if (wide)
+          Row(
+            children: [
+              const Expanded(child: Center(child: StoryCover(height: 470))),
+              const SizedBox(width: 40),
+              Expanded(child: open),
+            ],
+          )
+        else ...[
+          title(t('homeTitle')),
+          gap(24),
+          const Center(child: StoryCover(height: 292)),
+          gap(28),
+          open,
+        ],
+        Rule(space: wide ? 48 : 28),
+        steps(),
+      ],
+    );
+  }
+
+  bool get pinnedStart =>
+      page == ShellPage.library &&
+      !Space.isWide(context) &&
+      MediaQuery.sizeOf(context).height >= 640 &&
+      MediaQuery.textScalerOf(context).scale(1) <= 1.3;
+
+  Widget audioLine() => Notice(
+    t(selectedAudio ? 'audioPrivate' : 'textOnly'),
+    icon: selectedAudio ? Icons.volume_up_outlined : Icons.volume_off_outlined,
+  );
+
+  Widget library() {
+    final wide = Space.isWide(context);
+    final about = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        title(t('garden'), size: wide ? 38 : 29),
+        gap(4),
+        text(t('gardenDesc'), color: Tone.quiet),
+        gap(12),
+        audioLine(),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        small(t('oneStory')),
+        gap(16),
+        if (wide)
+          spread(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: const BoxDecoration(
-                    color: SilkColors.pink,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: text(
-                    t('guestOnly'),
-                    size: 13,
-                    weight: FontWeight.w800,
-                  ),
-                ),
+                const Center(child: StoryCover(height: 430)),
+                gap(28),
+                about,
               ],
             ),
-            gap(12),
-            text(t('homeSub'), size: 17),
-            divider(),
-            text(t('prepared'), size: 14, weight: FontWeight.w700),
-            gap(12),
-            story(featured: true),
-            gap(20),
-            text(t('disclosure'), size: 13),
-          ],
-        ),
-      ),
-    ],
-  );
-  Widget library() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      silkHeader(t('library')),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(24, 22, 24, 30),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            text(t('oneStory'), size: 13, weight: FontWeight.w800),
-            gap(12),
-            story(featured: false),
-            divider(),
-            text(t('disclosure'), size: 13),
-          ],
-        ),
-      ),
-    ],
-  );
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [pairing(), gap(24), startButton()],
+            ),
+          )
+        else ...[
+          if (MediaQuery.textScalerOf(context).scale(1) > 1.5)
+            about
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const StoryCover(height: 150),
+                const SizedBox(width: 20),
+                Expanded(child: about),
+              ],
+            ),
+          const Rule(),
+          pairing(),
+          if (!pinnedStart) ...[gap(20), startButton()],
+        ],
+        const Rule(),
+        small(t('disclosure')),
+      ],
+    );
+  }
+
   Widget settingSwitch(
     String id,
     String label,
@@ -575,106 +613,96 @@ class _SametamShellState extends State<SametamShell> {
   ) => Semantics(
     key: ValueKey(id),
     identifier: id,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 64),
-      child: SwitchListTile(
-        value: value,
-        onChanged: change,
-        contentPadding: EdgeInsets.zero,
-        title: text(label, size: 18, weight: FontWeight.w700),
-        subtitle: text(help, size: 13),
-        activeThumbColor: SilkColors.deep,
-        activeTrackColor: SilkColors.lit,
-      ),
+    child: SwitchListTile(
+      value: value,
+      onChanged: change,
+      contentPadding: EdgeInsets.zero,
+      title: text(label, size: 18, weight: FontWeight.w600),
+      subtitle: small(help),
+      activeThumbColor: Tone.sheet,
+      activeTrackColor: Tone.silk,
+      inactiveThumbColor: Tone.quiet,
+      inactiveTrackColor: Tone.sheet,
+      trackOutlineColor: const WidgetStatePropertyAll(Tone.edge),
     ),
   );
-  Widget settings() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      silkHeader(t('settings')),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(24, 22, 24, 30),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            text(t('interface'), size: 20, weight: FontWeight.w800),
-            gap(8),
-            text(t('interfaceHelp'), size: 13),
-            gap(12),
-            languagePicker(),
-            divider(),
-            text(t('reading'), size: 13, weight: FontWeight.w800),
-            gap(12),
-            pairing(),
-            divider(),
-            settingSwitch(
-              'large-text',
-              t('largeText'),
-              t('largeHelp'),
-              large,
-              (v) => setState(() => large = v),
-            ),
-            divider(),
-            settingSwitch(
-              'reduce-motion',
-              t('motion'),
-              t('motionHelp'),
-              reduce,
-              (v) => setState(() => reduce = v),
-            ),
-            divider(),
-            text(t('temporary'), size: 13),
-            gap(18),
-            text(t('privacy'), size: 13, weight: FontWeight.w800),
-            gap(10),
-            text(t('noRecording'), size: 17, weight: FontWeight.w700),
-            gap(9),
-            text(t('noActive'), size: 13),
-            gap(16),
-            button(
-              'end-guest',
-              t('endGuest'),
-              () => go(ShellPage.welcome),
-              secondary: true,
-              icon: Icons.logout_rounded,
-            ),
-          ],
+
+  Widget settings() {
+    final wide = Space.isWide(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        title(t('settings'), size: wide ? 48 : 34),
+        gap(24),
+        text(t('interface'), size: 18, weight: FontWeight.w600),
+        Transform.translate(
+          offset: const Offset(-10, 0),
+          child: languagePicker(),
         ),
-      ),
-    ],
-  );
-  Widget navItem(ShellPage p, String label, IconData icon) {
+        small(t('interfaceHelp')),
+        const Rule(),
+        settingSwitch(
+          'large-text',
+          t('largeText'),
+          t('largeHelp'),
+          large,
+          (v) => setState(() => large = v),
+        ),
+        gap(8),
+        settingSwitch(
+          'reduce-motion',
+          t('motion'),
+          t('motionHelp'),
+          reduce,
+          (v) => setState(() => reduce = v),
+        ),
+        gap(8),
+        small(t('temporary')),
+        const Rule(),
+        pairing(),
+        const Rule(),
+        title(t('noRecording'), size: 24),
+        gap(10),
+        small(t('noActive')),
+        gap(20),
+        button(
+          'end-guest',
+          t('endGuest'),
+          () => go(ShellPage.welcome),
+          tone: ActionTone.secondary,
+        ),
+      ],
+    );
+  }
+
+  Widget navItem(ShellPage p, String label, IconData icon, IconData filled) {
     final selected = p == page;
-    return Expanded(
-      child: Semantics(
-        key: ValueKey('nav-${p.name}'),
-        identifier: 'nav-${p.name}',
-        button: true,
-        selected: selected,
-        child: InkWell(
-          onTap: () => go(p),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 74),
+    final color = selected ? Tone.silk : Tone.quiet;
+    return Semantics(
+      key: ValueKey('nav-${p.name}'),
+      identifier: 'nav-${p.name}',
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: () => go(p),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 64, minWidth: 64),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Container(
-                  width: 36,
-                  height: 4,
-                  color: selected ? SilkColors.pink : Colors.transparent,
-                ),
-                gap(6),
-                Icon(icon, color: SilkColors.deep, size: 24),
+                Icon(selected ? filled : icon, color: color, size: 25),
                 gap(3),
                 Text(
                   label,
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
+                  style: Face.ui(
+                    13,
+                    color: color,
                     height: 1.2,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                    color: SilkColors.ink,
+                    weight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ],
@@ -685,68 +713,118 @@ class _SametamShellState extends State<SametamShell> {
     );
   }
 
-  Widget guestShell() => PopScope(
-    canPop: false,
-    onPopInvokedWithResult: (didPop, result) {
-      if (!didPop)
-        go(page == ShellPage.home ? ShellPage.welcome : ShellPage.home);
-    },
-    child: Scaffold(
-      body: SafeArea(
-        left: false,
-        right: false,
-        bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: SingleChildScrollView(
-              key: ValueKey('shell-${page.name}'),
-              child: page == ShellPage.home
-                  ? home()
-                  : page == ShellPage.library
-                  ? library()
-                  : settings(),
-            ),
-          ),
-        ),
-      ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Container(
-          color: SilkColors.paper,
-          child: Row(
-            children: [
-              navItem(ShellPage.home, t('home'), Icons.home_outlined),
-              navItem(
-                ShellPage.library,
-                t('library'),
-                Icons.auto_stories_outlined,
-              ),
-              navItem(
-                ShellPage.settings,
-                t('settings'),
-                Icons.settings_outlined,
-              ),
-            ],
-          ),
-        ),
-      ),
+  List<Widget> navItems() => [
+    navItem(ShellPage.home, t('home'), Icons.home_outlined, Icons.home_rounded),
+    navItem(
+      ShellPage.library,
+      t('library'),
+      Icons.menu_book_outlined,
+      Icons.menu_book_rounded,
     ),
-  );
+    navItem(
+      ShellPage.settings,
+      t('settings'),
+      Icons.tune_rounded,
+      Icons.tune_rounded,
+    ),
+  ];
+
+  Widget guestShell(BuildContext context) {
+    final wide = Space.isWide(context), margin = Space.margin(context);
+    final body = SingleChildScrollView(
+      key: ValueKey('shell-${page.name}'),
+      padding: EdgeInsets.fromLTRB(margin, wide ? 40 : 18, margin, 32),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: !wide
+                ? 560
+                : page == ShellPage.settings
+                ? 620
+                : 940,
+          ),
+          child: switch (page) {
+            ShellPage.home => home(),
+            ShellPage.library => library(),
+            _ => settings(),
+          },
+        ),
+      ),
+    );
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop)
+          go(page == ShellPage.home ? ShellPage.welcome : ShellPage.home);
+      },
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: 104,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.only(top: 36),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final item in navItems()) ...[item, gap(8)],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(
+                      width: 1,
+                      child: ColoredBox(color: Tone.rule),
+                    ),
+                    Expanded(child: body),
+                  ],
+                )
+              : body,
+        ),
+        bottomNavigationBar: wide
+            ? null
+            : DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: Tone.paper,
+                  border: Border(top: BorderSide(color: Tone.rule)),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (pinnedStart)
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(margin, 12, margin, 4),
+                          child: startButton(),
+                        ),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final item in navItems())
+                              Expanded(child: item),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: brand,
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      visualDensity: VisualDensity.standard,
-      scaffoldBackgroundColor: SilkColors.canvas,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: SilkColors.silk,
-      ).copyWith(primary: SilkColors.deep, onPrimary: SilkColors.paper),
-      fontFamily: 'NotoSans',
-      fontFamilyFallback: indicFallback,
-    ),
+    theme: sametamTheme(),
     builder: (context, child) {
       final system = MediaQuery.of(context);
       return MediaQuery(
@@ -759,80 +837,18 @@ class _SametamShellState extends State<SametamShell> {
         child: child ?? const SizedBox.shrink(),
       );
     },
-    home: page == ShellPage.welcome
-        ? welcome()
-        : page == ShellPage.reading
-        ? ReadingHome(
-            key: const ValueKey('active-reading'),
-            previewApi: api,
-            startOnOpen: true,
-            parentLanguage: parentLanguage,
-            onExit: () => go(ShellPage.home),
-          )
-        : guestShell(),
+    home: Builder(
+      builder: (context) => page == ShellPage.welcome
+          ? welcome()
+          : page == ShellPage.reading
+          ? ReadingHome(
+              key: const ValueKey('active-reading'),
+              previewApi: api,
+              startOnOpen: true,
+              parentLanguage: parentLanguage,
+              onExit: () => go(ShellPage.home),
+            )
+          : guestShell(context),
+    ),
   );
-}
-
-/// Abstract original textile-garden motif. No seeds, people or numeric facts
-/// from the actual story are depicted, so the art never gives away an answer.
-class GardenPainter extends CustomPainter {
-  const GardenPainter();
-  @override
-  void paint(Canvas c, Size s) {
-    c.drawRect(Offset.zero & s, Paint()..color = SilkColors.deep);
-    final zari = Paint()
-      ..color = SilkColors.zari
-      ..strokeWidth = 2.5
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    final light = Paint()..color = SilkColors.paper.withValues(alpha: .10);
-    for (double x = -s.height; x < s.width + s.height; x += 14) {
-      c.drawLine(
-        Offset(x, 0),
-        Offset(x + s.height, s.height),
-        light..strokeWidth = 1,
-      );
-    }
-    final w = s.width, h = s.height;
-    c.drawPath(
-      Path()
-        ..moveTo(w * .04, h * .86)
-        ..cubicTo(w * .28, h * .06, w * .64, h * .94, w * .96, h * .16),
-      zari,
-    );
-    final leaf = Paint()..color = SilkColors.silk;
-    c.drawPath(
-      Path()
-        ..moveTo(w * .28, h * .59)
-        ..cubicTo(w * .04, h * .45, w * .13, h * .1, w * .38, h * .42)
-        ..close(),
-      leaf,
-    );
-    c.drawPath(
-      Path()
-        ..moveTo(w * .62, h * .52)
-        ..cubicTo(w * .51, h * .03, w * .85, h * .04, w * .78, h * .42)
-        ..close(),
-      leaf,
-    );
-    c.drawPath(
-      Path()
-        ..moveTo(w * .28, h * .59)
-        ..cubicTo(w * .04, h * .45, w * .13, h * .1, w * .38, h * .42)
-        ..close(),
-      zari,
-    );
-    c.drawPath(
-      Path()
-        ..moveTo(w * .62, h * .52)
-        ..cubicTo(w * .51, h * .03, w * .85, h * .04, w * .78, h * .42)
-        ..close(),
-      zari,
-    );
-    c.drawRect(Rect.fromLTWH(0, h - 9, w, 9), Paint()..color = SilkColors.pink);
-    c.drawLine(Offset(0, h - 9), Offset(w, h - 9), zari);
-  }
-
-  @override
-  bool shouldRepaint(covariant GardenPainter old) => false;
 }

@@ -8,6 +8,9 @@ import 'api.dart';
 import 'playback.dart';
 import 'silk.dart';
 import 'parent_fonts.dart';
+import 'design/buta.dart';
+import 'design/components.dart';
+import 'design/tokens.dart';
 
 const brand = String.fromEnvironment('APP_NAME', defaultValue: 'Sametam');
 const noAudio =
@@ -74,16 +77,7 @@ class ReadingApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: brand,
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      visualDensity: VisualDensity.standard,
-      scaffoldBackgroundColor: SilkColors.canvas,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: SilkColors.silk,
-      ).copyWith(primary: SilkColors.deep, onPrimary: SilkColors.paper),
-      fontFamily: 'NotoSans',
-      fontFamilyFallback: indicFallback,
-    ),
+    theme: sametamTheme(),
     home: ReadingHome(previewApi: previewApi),
   );
 }
@@ -251,16 +245,6 @@ class _ReadingHomeState extends State<ReadingHome> {
       );
     });
   }
-
-  Widget deleteRetryGroup(String id, String label, {bool secondary = false}) =>
-      Column(
-        key: deleteRetryKey,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (deleteError) errorNote(),
-          button(id, label, finish, secondary: secondary),
-        ],
-      );
 
   Future<void> startFixture() => action((generation) async {
     final previous = session;
@@ -455,297 +439,256 @@ class _ReadingHomeState extends State<ReadingHome> {
     if (pointers.containsKey(event.pointer) && mounted) setState(clearGesture);
   }
 
+  // Presentation only below this line. The turn, gesture, audio and deletion
+  // rules above decide what may be shown.
+
+  /// Which clip the person asked for. It only labels the audio line.
+  String? speaking;
+  Future<void> speak(String kind) async {
+    if (busy) return;
+    setState(() => speaking = kind);
+    await listen(kind);
+    if (mounted) setState(() => speaking = null);
+  }
+
   Widget gap([double h = 16]) => SizedBox(height: h);
-  Widget small(String s, {bool cloth = false}) => Text(
+  List<String> get voices => [widget.parentLanguage.font, ...Face.uiFallback];
+  Widget small(String s, {bool cloth = false, double size = 14.5}) => Text(
     s,
-    textAlign: TextAlign.center,
-    style: TextStyle(
-      color: cloth ? SilkColors.paper : SilkColors.ink,
-      fontSize: 13,
-      height: 1.5,
-      fontFamilyFallback: [widget.parentLanguage.font, ...indicFallback],
-    ),
+    style: Face.ui(
+      size,
+      color: cloth ? Tone.sheet : Tone.quiet,
+    ).copyWith(fontFamilyFallback: voices),
   );
   Widget button(
     String id,
     String label,
     VoidCallback? onTap, {
     bool cloth = false,
-    bool secondary = false,
-  }) => Semantics(
-    identifier: id,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 60),
-      child: secondary
-          ? OutlinedButton(
-              onPressed: busy ? null : onTap,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: cloth ? SilkColors.paper : SilkColors.deep,
-                side: BorderSide(
-                  color: cloth ? SilkColors.zari : SilkColors.deep,
-                  width: 1.5,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  vertical: 10,
-                  horizontal: 8,
-                ),
-              ),
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 15,
-                ),
-              ),
-            )
-          : FilledButton(
-              onPressed: busy ? null : onTap,
-              style: FilledButton.styleFrom(
-                backgroundColor: cloth ? SilkColors.zari : SilkColors.deep,
-                foregroundColor: cloth ? SilkColors.ink : SilkColors.paper,
-                disabledBackgroundColor: cloth
-                    ? SilkColors.deep
-                    : SilkColors.canvas,
-                disabledForegroundColor: cloth
-                    ? SilkColors.paper
-                    : SilkColors.deep,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  vertical: 10,
-                  horizontal: 8,
-                ),
-              ),
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 17,
-                ),
-              ),
-            ),
-    ),
+    ActionTone tone = ActionTone.primary,
+    IconData? icon,
+    bool working = false,
+  }) => SametamAction(
+    key: ValueKey(id),
+    id: id,
+    label: label,
+    onPressed: busy ? null : onTap,
+    onCloth: cloth,
+    tone: tone,
+    icon: icon,
+    busy: working,
   );
   Widget errorNote({bool cloth = false}) => error == null
       ? const SizedBox.shrink()
       : Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Text(
-            error!,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: cloth ? SilkColors.zari : SilkColors.pink,
-              fontWeight: FontWeight.w700,
-              fontSize: 14,
-            ),
-          ),
+          child: Notice(error!, trouble: true, onCloth: cloth),
         );
-  Widget intro() => Column(
+
+  Widget listenButton(String kind, {bool cloth = false}) => button(
+    kind == 'question' ? 'listen-question' : 'listen-page',
+    kind == 'question'
+        ? 'सवाल सुनें · Listen to question'
+        : 'पन्ना सुनें · Hear the page',
+    () => speak(kind),
+    cloth: cloth,
+    tone: ActionTone.secondary,
+    icon: Icons.volume_up_outlined,
+    working: speaking == kind,
+  );
+
+  Widget introWords() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      CustomPaint(
-        painter: const SilkPainter(),
-        child: const Padding(
-          padding: EdgeInsets.fromLTRB(24, 26, 24, 58),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                brand,
-                style: TextStyle(
-                  color: SilkColors.zari,
-                  fontSize: 23,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              SizedBox(height: 22),
-              Text(
-                'Different languages.\nOne story.',
-                style: TextStyle(
-                  color: SilkColors.paper,
-                  fontSize: 42,
-                  height: 1.12,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              SizedBox(height: 18),
-              Text(
-                'अपने बच्चे के साथ कहानी पढ़ें।',
-                style: TextStyle(
-                  color: SilkColors.paper,
-                  fontSize: 24,
-                  height: 1.35,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
+      Semantics(
+        header: true,
+        child: Text(
+          'Different languages.\nOne story.',
+          style: Face.book(Space.isWide(context) ? 48 : 38),
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(24, 26, 24, 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Read together, in your own language.',
-              style: TextStyle(
-                color: SilkColors.ink,
-                fontSize: 20,
-                height: 1.4,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            gap(16),
-            button('sample', 'नमूना कहानी · Try a sample', startFixture),
-            gap(12),
-            small(
-              'Guest preview only. No sign-in, microphone or photo uploads. You decide together. The child answers aloud in the room; no recording, scoring or timer.',
-            ),
-            gap(10),
-            small(
-              'Offline sample only (no live AI calls). The synthetic story, translated wording and generated Hindi speech have not been independently reviewed by fluent speakers. Not a reading assessment.',
-            ),
-            gap(8),
-            small(
-              'केवल ऑफ़लाइन नमूना (लाइव AI कॉल नहीं)। इस काल्पनिक कहानी, अनूदित पाठ और AI से बनी हिन्दी आवाज़ की स्वतंत्र समीक्षा धाराप्रवाह हिन्दी और तमिल बोलने वालों ने अभी नहीं की है। यह पढ़ने का मूल्यांकन नहीं है।',
-            ),
-            gap(8),
-            small(
-              previewHasAudio == true
-                  ? 'Prepared speech is available in this copy. / इस प्रति में तैयार आवाज़ उपलब्ध है।'
-                  : previewHasAudio == false
-                  ? 'No speech clips in this copy. Read by text. / इस प्रति में आवाज़ उपलब्ध नहीं है। पाठ पढ़ें।'
-                  : 'Read the story by text. / कहानी का पाठ पढ़ें।',
-            ),
-            if (widget.onExit != null) ...[
-              gap(12),
-              button(
-                'back-preview',
-                'पूर्वावलोकन पर लौटें / Back to preview',
-                finish,
-                secondary: true,
-              ),
-            ],
-          ],
+      gap(10),
+      Text(
+        'अपने बच्चे के साथ कहानी पढ़ें।',
+        style: Face.ui(20, weight: FontWeight.w600),
+      ),
+      Text('Read together, in your own language.', style: Face.ui(17)),
+      gap(20),
+      button(
+        'sample',
+        'नमूना कहानी · Try a sample',
+        startFixture,
+        icon: Icons.menu_book_outlined,
+      ),
+      if (busy) ...[
+        gap(12),
+        const LinearProgressIndicator(
+          minHeight: 2,
+          color: Tone.silk,
+          backgroundColor: Tone.rule,
         ),
+      ],
+      if (widget.onExit != null) ...[
+        gap(8),
+        button(
+          'back-preview',
+          'पूर्वावलोकन पर लौटें / Back to preview',
+          finish,
+          tone: ActionTone.quiet,
+        ),
+      ],
+      const Rule(),
+      small(
+        previewHasAudio == true
+            ? 'Prepared speech is available in this copy. / इस प्रति में तैयार आवाज़ उपलब्ध है।'
+            : previewHasAudio == false
+            ? 'No speech clips in this copy. Read by text. / इस प्रति में आवाज़ उपलब्ध नहीं है। पाठ पढ़ें।'
+            : 'Read the story by text. / कहानी का पाठ पढ़ें।',
+      ),
+      gap(10),
+      small(
+        'Guest preview only. No sign-in, microphone or photo uploads. You decide together. The child answers aloud in the room; no recording, scoring or timer.',
+      ),
+      gap(10),
+      small(
+        'Offline sample only (no live AI calls). The synthetic story, translated wording and generated Hindi speech have not been independently reviewed by fluent speakers. Not a reading assessment.',
+      ),
+      gap(10),
+      small(
+        'केवल ऑफ़लाइन नमूना (लाइव AI कॉल नहीं)। इस काल्पनिक कहानी, अनूदित पाठ और AI से बनी हिन्दी आवाज़ की स्वतंत्र समीक्षा धाराप्रवाह हिन्दी और तमिल बोलने वालों ने अभी नहीं की है। यह पढ़ने का मूल्यांकन नहीं है।',
       ),
     ],
   );
+
+  Widget intro() => Padding(
+    padding: EdgeInsets.fromLTRB(
+      Space.margin(context),
+      24,
+      Space.margin(context),
+      32,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(brand, style: Face.book(26))),
+            const Buta(height: 72),
+          ],
+        ),
+        gap(16),
+        introWords(),
+      ],
+    ),
+  );
+
   double gripLift(int side) =>
       pointers.values.where((p) => p.side == side).fold(0.0, (v, p) => p.lift);
 
-  Widget grip(int side) {
+  /// [gutter] keeps a strip of cloth beside the grip for scrolling.
+  Widget grip(int side, {double gutter = 0}) {
     final enabled = waiting && (!busy || fired);
     final amount = gripLift(side);
+    final held = amount > 0 || pointers.values.any((p) => p.side == side);
     return Semantics(
       identifier: 'lift-grip-$side',
       excludeSemantics: true,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          RawGestureDetector(
-            // The grips, not the surrounding scroll view, own pointers that start
-            // on an enabled grip. Raw pointer IDs still determine the two-hand gate.
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            gestures: <Type, GestureRecognizerFactory>{
-              if (waiting && !busy)
-                EagerGestureRecognizer:
-                    GestureRecognizerFactoryWithHandlers<
-                      EagerGestureRecognizer
-                    >(() => EagerGestureRecognizer(), (_) {}),
-            },
-            child: Listener(
-              key: ValueKey('grip-$side'),
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: (e) => down(side, e),
-              onPointerMove: drag,
-              onPointerUp: up,
-              onPointerCancel: up,
-              child: Transform.translate(
-                offset: Offset(
-                  0,
-                  reduceMotion ? 0 : -(amount / 2).clamp(0, 36).toDouble(),
+      child: RawGestureDetector(
+        // The grips, not the surrounding scroll view, own pointers that start
+        // on an enabled grip. Raw pointer IDs still determine the two-hand gate.
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        gestures: <Type, GestureRecognizerFactory>{
+          if (waiting && !busy)
+            EagerGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+                  () => EagerGestureRecognizer(),
+                  (_) {},
                 ),
-                child: Container(
-                  width: 60,
-                  height: 68,
-                  decoration: BoxDecoration(
-                    color: enabled ? SilkColors.zari : SilkColors.deep,
-                    border: Border.all(color: SilkColors.zari, width: 2),
-                    borderRadius: BorderRadius.circular(14),
+        },
+        child: Listener(
+          key: ValueKey('grip-$side'),
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) => down(side, e),
+          onPointerMove: drag,
+          onPointerUp: up,
+          onPointerCancel: up,
+          child: Transform.translate(
+            offset: Offset(
+              0,
+              reduceMotion ? 0 : -(amount / 2).clamp(0, 36).toDouble(),
+            ),
+            child: Container(
+              width: 76,
+              constraints: const BoxConstraints(minHeight: 88),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              decoration: BoxDecoration(
+                color: enabled ? (held ? Tone.lit : Tone.zari) : Tone.deep,
+                border: Border.all(color: Tone.zari, width: 1.5),
+                // Flush with the screen edge, where each hand already is, unless
+                // the cloth itself has to scroll.
+                borderRadius: gutter > 0
+                    ? BorderRadius.circular(10)
+                    : side == 0
+                    ? const BorderRadius.horizontal(right: Radius.circular(10))
+                    : const BorderRadius.horizontal(left: Radius.circular(10)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.keyboard_arrow_up_rounded,
+                    size: 32,
+                    color: enabled ? Tone.ink : Tone.zari,
                   ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.keyboard_arrow_up_rounded,
-                        size: 34,
-                        color: enabled ? SilkColors.ink : SilkColors.zari,
-                      ),
-                      Container(
-                        width: 26,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: enabled ? SilkColors.ink : SilkColors.zari,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    side == 0 ? 'आप\nYou' : 'बच्चा\nChild',
+                    textAlign: TextAlign.center,
+                    textScaler: MediaQuery.textScalerOf(
+                      context,
+                    ).clamp(maxScaleFactor: 1.5),
+                    style: Face.ui(
+                      14,
+                      color: enabled ? Tone.ink : Tone.sheet,
+                      weight: FontWeight.w700,
+                      height: 1.2,
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),
-          SizedBox(
-            width: 60,
-            child: Text(
-              side == 0 ? 'आप\nYou' : 'बच्चा\nChild',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: SilkColors.paper,
-                fontWeight: FontWeight.w700,
-                fontSize: 11,
-                height: 1.15,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
   Widget cover(ReadingReply value, double height) {
     final asking = value.phase == 'asking';
-    final compact =
-        height < 650 ||
-        (height < 850 && MediaQuery.textScalerOf(context).scale(1) > 1.1);
-    final size = (MediaQuery.sizeOf(context).width * .145)
-        .clamp(50.0, 66.0)
-        .toDouble();
+    final width = MediaQuery.sizeOf(context).width;
+    final wide = Space.isWide(context);
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final compact = height < 700 || (height < 850 && scale > 1.1);
+    final size = wide ? 92.0 : (width * .165).clamp(50.0, 70.0).toDouble();
     // At high text scales, let the entire opaque cloth scroll rather than
     // allocating the question whatever space remains after the large controls.
-    final scrollWhole =
-        MediaQuery.textScalerOf(context).scale(1) >= 1.3 || height < 600;
+    final scrollWhole = scale >= 1.3 || height < 600;
+    final side = wide ? 56.0 : 24.0;
+    final gutter = scrollWhole ? 18.0 : 0.0;
     final questionText = value.turn?['question'] as String? ?? '';
     final questionStyle = TextStyle(
       inherit: false,
       letterSpacing: 0,
       fontFamily: widget.parentLanguage.font,
-      fontFamilyFallback: const ['NotoSans'],
-      color: SilkColors.paper,
-      height: 1.28,
+      fontFamilyFallback: const ['AnekLatin'],
+      color: Tone.sheet,
+      height: Face.leading(widget.parentLanguage.font),
       fontWeight: FontWeight.w700,
     );
     Widget questionBody(double width, double availableHeight) => Semantics(
       identifier: 'prepared-question',
+      header: true,
       child: Text(
         questionText,
         key: const ValueKey('prepared-question'),
@@ -756,39 +699,33 @@ class _ReadingHomeState extends State<ReadingHome> {
             MediaQuery.textScalerOf(context),
             width,
             availableHeight,
-            scrollWhole ? 32 : size,
+            scrollWhole ? 34 : size,
             minimum: scrollWhole ? 12 : 22,
           ),
         ),
       ),
     );
+    Widget inset(Widget child) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: side),
+      child: child,
+    );
     final question = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'सवाल · QUESTION',
-          style: TextStyle(
-            color: SilkColors.zari,
-            fontSize: 14,
-            letterSpacing: 1.8,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
         Text(
           widget.parentLanguage.draft,
-          style: TextStyle(
-            fontFamilyFallback: [widget.parentLanguage.font, ...indicFallback],
-            color: SilkColors.paper,
-            fontSize: 12,
-            height: 1.25,
-          ),
+          style: Face.ui(
+            14,
+            color: Tone.sheet,
+            height: 1.3,
+          ).copyWith(fontFamilyFallback: voices),
         ),
         if (scrollWhole)
-          const Text(
+          Text(
             'नीचे स्क्रॉल करें · Scroll for more',
-            style: TextStyle(color: SilkColors.zari, fontSize: 13),
+            style: Face.ui(14, color: Tone.zari, height: 1.4),
           ),
-        gap(compact ? 5 : 9),
+        gap(compact ? 8 : 18),
         if (scrollWhole)
           LayoutBuilder(
             builder: (context, c) => questionBody(c.maxWidth, double.infinity),
@@ -796,24 +733,20 @@ class _ReadingHomeState extends State<ReadingHome> {
         else
           Expanded(
             child: LayoutBuilder(
-              builder: (context, c) => questionBody(c.maxWidth, c.maxHeight),
+              builder: (context, c) => Align(
+                alignment: const Alignment(-1, -.35),
+                child: questionBody(c.maxWidth, c.maxHeight),
+              ),
             ),
           ),
-        gap(compact ? 5 : 10),
+        gap(compact ? 8 : 16),
         if (audioAvailable)
-          button(
-            'listen-question',
-            'सवाल सुनें · Listen to question',
-            () => listen('question'),
-            cloth: true,
-            secondary: true,
-          )
+          listenButton('question', cloth: true)
         else
-          small(
-            compact
-                ? 'ऑडियो नहीं / Audio is unavailable in this copy.'
-                : noAudio,
-            cloth: true,
+          const Notice(
+            'ऑडियो नहीं / Audio is unavailable in this copy.',
+            onCloth: true,
+            icon: Icons.volume_off_outlined,
           ),
       ],
     );
@@ -822,138 +755,152 @@ class _ReadingHomeState extends State<ReadingHome> {
       child: CustomPaint(
         key: const ValueKey('opaque-cloth'),
         painter: SilkPainter(
+          peek: 10,
+          woven: true,
           leftLift: reduceMotion ? 0 : gripLift(0) / 2,
           rightLift: reduceMotion ? 0 : gripLift(1) / 2,
+          maxLift: 60,
         ),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(17, compact ? 10 : 16, 17, 46),
+          padding: EdgeInsets.only(top: compact ? 14 : 22, bottom: 58),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      brand,
-                      style: TextStyle(
-                        color: SilkColors.zari,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '${value.position} / 3',
-                    style: const TextStyle(
-                      color: SilkColors.paper,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
+              inset(
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: StitchProgress(position: value.position, total: 3),
+                ),
               ),
-              gap(compact ? 6 : 12),
-              if (scrollWhole) question else Expanded(child: question),
-              gap(compact ? 4 : 12),
+              gap(compact ? 8 : 16),
+              if (scrollWhole)
+                inset(question)
+              else
+                Expanded(child: inset(question)),
+              gap(compact ? 10 : 20),
               if (asking) ...[
-                button(
-                  'text-fallback',
-                  'मैंने सवाल पढ़ लिया · I read the question',
-                  () => move('question_played'),
-                  cloth: true,
-                ),
-                gap(8),
-              ],
-              if (!compact || !asking)
-                Text(
-                  asking
-                      ? 'पहले सवाल पढ़ें। / Read the question first.'
-                      : compact
-                      ? 'बच्चे का जवाब सुनें / Hear their answer'
-                      : 'बच्चे का जवाब सुनें। / Listen to your child.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: SilkColors.paper,
-                    fontSize: compact ? 15 : 18,
-                    height: 1.25,
-                    fontWeight: FontWeight.w700,
+                inset(
+                  button(
+                    'text-fallback',
+                    'मैंने सवाल पढ़ लिया · I read the question',
+                    () => move('question_played'),
+                    cloth: true,
                   ),
                 ),
-              gap(compact ? 3 : 7),
-              Column(
-                key: answerRetryKey,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (answerError) errorNote(cloth: true),
-                  Row(
-                    // Labels can wrap differently at 200%; align the grip targets,
-                    // not their variable-height labels, so both remain reachable.
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      grip(0),
-                      const SizedBox(width: 7),
+              ] else
+                inset(
+                  Text(
+                    compact
+                        ? 'बच्चे का जवाब सुनें / Hear their answer'
+                        : 'बच्चे का जवाब सुनें। / Listen to your child.',
+                    textAlign: TextAlign.center,
+                    style: Face.ui(
+                      compact ? 16 : 19,
+                      color: Tone.sheet,
+                      weight: FontWeight.w600,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+              gap(compact ? 8 : 14),
+              // The tabs arrive when they work, after the question is read.
+              if (!asking)
+                Column(
+                  key: answerRetryKey,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (answerError) inset(errorNote(cloth: true)),
+                    Row(
+                      // Labels can wrap differently at 200%; align the grip targets,
+                      // not their variable-height labels, so both remain reachable.
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        SizedBox(width: gutter),
+                        grip(0, gutter: gutter),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              button(
+                                'answer-heard',
+                                'साथ में उठाएँ / Lift together',
+                                waiting ? lift : null,
+                                cloth: true,
+                              ),
+                              if (!compact) ...[
+                                gap(6),
+                                Text(
+                                  'दोनों पकड़ें, या यहाँ दबाएँ / Lift both or tap',
+                                  textAlign: TextAlign.center,
+                                  style: Face.ui(
+                                    13.5,
+                                    color: Tone.sheet,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        grip(1, gutter: gutter),
+                        SizedBox(width: gutter),
+                      ],
+                    ),
+                  ],
+                ),
+              SizedBox(
+                height: compact ? 8 : 12,
+                child: busy
+                    ? Center(
+                        child: inset(
+                          const LinearProgressIndicator(
+                            minHeight: 3,
+                            color: Tone.zari,
+                            backgroundColor: Tone.deep,
+                          ),
+                        ),
+                      )
+                    : null,
+              ),
+              if (!answerError && error != null)
+                inset(
+                  compact
+                      ? const Notice(
+                          'फिर कोशिश करें / Please try again.',
+                          trouble: true,
+                          onCloth: true,
+                        )
+                      : errorNote(cloth: true),
+                ),
+              inset(
+                Row(
+                  children: [
+                    if (!asking)
                       Expanded(
                         child: button(
-                          'answer-heard',
-                          'साथ में उठाएँ / Lift together',
-                          waiting ? lift : null,
+                          'skip',
+                          'छोड़ें · Skip',
+                          () => move('skip'),
                           cloth: true,
+                          tone: ActionTone.quiet,
                         ),
                       ),
-                      const SizedBox(width: 7),
-                      grip(1),
-                    ],
-                  ),
-                ],
-              ),
-              gap(6),
-              if (compact)
-                small('दोनों उठाएँ या दबाएँ / Lift both or tap', cloth: true)
-              else
-                small(
-                  'दोनों पीले किनारे उठाएँ, या बीच का बटन दबाएँ। / Lift both grips, or tap the middle.',
-                  cloth: true,
-                ),
-              if (busy) ...[
-                gap(6),
-                const LinearProgressIndicator(
-                  color: SilkColors.zari,
-                  backgroundColor: SilkColors.deep,
-                ),
-              ],
-              if (!answerError)
-                if (compact && error != null)
-                  small('फिर कोशिश करें / Please try again.', cloth: true)
-                else
-                  errorNote(cloth: true),
-              gap(compact ? 3 : 7),
-              Row(
-                children: [
-                  if (!asking) ...[
                     Expanded(
+                      flex: 2,
                       child: button(
-                        'skip',
-                        'छोड़ें · Skip',
-                        () => move('skip'),
+                        'end-session',
+                        compact || width < 420
+                            ? 'मिटाएँ / End & delete'
+                            : 'समाप्त करें और मिटाएँ · End and delete',
+                        finish,
                         cloth: true,
-                        secondary: true,
+                        tone: ActionTone.quiet,
                       ),
                     ),
-                    const SizedBox(width: 7),
                   ],
-                  Expanded(
-                    flex: 2,
-                    child: button(
-                      'end-session',
-                      compact
-                          ? 'मिटाएँ / End & delete'
-                          : 'समाप्त करें और मिटाएँ · End and delete',
-                      finish,
-                      cloth: true,
-                      secondary: true,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ],
           ),
@@ -989,268 +936,286 @@ class _ReadingHomeState extends State<ReadingHome> {
         ),
       );
 
-  Widget reveal(ReadingReply value) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      GatheredCloth(reduceMotion: reduceMotion, position: value.position),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(24, 22, 24, 30),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget reveal(ReadingReply value) {
+    final size = MediaQuery.sizeOf(context);
+    final tablet = Space.isWide(context);
+    // Two pages side by side need width; upright tablets read downwards.
+    final wide = tablet && size.width > size.height;
+    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+    final again = value.turn?['attempt'] == 0;
+    final page = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ExcludeSemantics(
+          child: SizedBox(
+            key: const ValueKey('revealed-garden-art'),
+            height: tablet ? 92 : 60,
+            child: const CustomPaint(painter: GardenPageArt()),
+          ),
+        ),
+        gap(20),
+        Semantics(
+          header: true,
+          child: Text('कहानी क्या कहती है', style: Face.book(tablet ? 42 : 30)),
+        ),
+        Text('From the page', style: Face.ui(16, color: Tone.quiet)),
+        gap(18),
+        Text(
+          'மூலத் தமிழ் / Original Tamil',
+          style: Face.ui(14.5, color: Tone.quiet),
+        ),
+        gap(6),
+        Container(
+          key: const ValueKey('source-line'),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+          color: Tone.lit,
+          child: fittedReveal(
+            value.reveal?['source_quote'] ?? '',
+            const TextStyle(
+              inherit: false,
+              letterSpacing: 0,
+              fontFamily: 'TiroTamil',
+              fontFamilyFallback: ['AnekTamil'],
+              color: Tone.ink,
+              height: 1.6,
+              fontWeight: FontWeight.w400,
+            ),
+            tablet ? 38 : 26,
+          ),
+        ),
+      ],
+    );
+    final meaning = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Stack(
           children: [
-            const Text(
-              'कहानी क्या कहती है',
-              style: TextStyle(
-                color: SilkColors.ink,
-                fontFamily: 'NotoSansDevanagari',
-                fontSize: 29,
-                fontWeight: FontWeight.w800,
-                height: 1.35,
+            const Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 14,
+              child: ExcludeSemantics(
+                child: CustomPaint(painter: StitchPainter()),
               ),
             ),
-            const Text(
-              'FROM THE PAGE',
-              style: TextStyle(
-                color: SilkColors.deep,
-                fontSize: 13,
-                letterSpacing: 1.8,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            gap(12),
-            ExcludeSemantics(
-              child: SizedBox(
-                key: const ValueKey('revealed-garden-art'),
-                height: 82,
-                child: CustomPaint(painter: const GardenPageArt()),
-              ),
-            ),
-            gap(12),
-            const Text(
-              'மூலத் தமிழ் / Original Tamil',
-              style: TextStyle(
-                color: SilkColors.deep,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            gap(9),
-            Container(
-              key: const ValueKey('source-line'),
-              padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 13),
-              color: SilkColors.lit,
-              child: fittedReveal(
-                value.reveal?['source_quote'] ?? '',
-                const TextStyle(
-                  inherit: false,
-                  letterSpacing: 0,
-                  fontFamily: 'NotoSansTamil',
-                  color: SilkColors.ink,
-                  height: 1.7,
-                  fontWeight: FontWeight.w600,
-                ),
-                24,
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 17),
-                child: SizedBox(
-                  width: 9,
-                  height: 35,
-                  child: CustomPaint(painter: StitchPainter()),
-                ),
-              ),
-            ),
-            Text(
-              widget.parentLanguage == ParentLanguage.hindi
-                  ? 'हिन्दी अर्थ / Prepared Hindi meaning'
-                  : 'Prepared meaning · ${widget.parentLanguage.label}',
-              style: TextStyle(
-                fontFamilyFallback: [
-                  widget.parentLanguage.font,
-                  ...indicFallback,
-                ],
-                color: SilkColors.deep,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            gap(9),
-            Container(
-              key: const ValueKey('meaning-line'),
-              padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 13),
-              decoration: const BoxDecoration(
-                color: SilkColors.paper,
-                border: Border(
-                  left: BorderSide(color: SilkColors.pink, width: 4),
-                ),
-              ),
-              child: fittedReveal(
-                value.reveal?['evidence'] ?? '',
-                TextStyle(
-                  inherit: false,
-                  letterSpacing: 0,
-                  fontFamily: widget.parentLanguage.font,
-                  fontFamilyFallback: const ['NotoSans'],
-                  color: SilkColors.ink,
-                  height: 1.5,
-                  fontWeight: FontWeight.w700,
-                ),
-                31,
-              ),
-            ),
-            gap(8),
-            small(widget.parentLanguage.draft),
-            gap(18),
-            if (audioAvailable)
-              button(
-                'listen-page',
-                'पन्ना सुनें · Hear the page',
-                () => listen('evidence'),
-                secondary: true,
-              )
-            else
-              small(noAudio),
-            if (!deleteError) errorNote(),
-            gap(16),
-            button(
-              'next',
-              'आगे बढ़ें · Continue together',
-              () => move('agree'),
-            ),
-            gap(11),
-            if (value.turn?['attempt'] == 0 &&
-                MediaQuery.textScalerOf(context).scale(1) < 1.3)
-              Row(
+            Padding(
+              padding: const EdgeInsets.only(left: 26),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: button(
-                      'read-again',
-                      'फिर पढ़ें · Read again',
-                      () => move('read_again'),
-                      secondary: true,
+                  if (!wide) gap(18),
+                  Text(
+                    widget.parentLanguage == ParentLanguage.hindi
+                        ? 'हिन्दी अर्थ / Prepared Hindi meaning'
+                        : 'Prepared meaning · ${widget.parentLanguage.label}',
+                    style: Face.ui(
+                      14.5,
+                      color: Tone.quiet,
+                    ).copyWith(fontFamilyFallback: voices),
+                  ),
+                  gap(4),
+                  KeyedSubtree(
+                    key: const ValueKey('meaning-line'),
+                    child: fittedReveal(
+                      value.reveal?['evidence'] ?? '',
+                      TextStyle(
+                        inherit: false,
+                        letterSpacing: 0,
+                        fontFamily: widget.parentLanguage.font,
+                        fontFamilyFallback: const ['AnekLatin'],
+                        color: Tone.ink,
+                        height: Face.leading(widget.parentLanguage.font),
+                        fontWeight: FontWeight.w700,
+                      ),
+                      tablet ? 46 : 33,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: button(
-                      'skip',
-                      'छोड़ें · Skip',
-                      () => move('skip'),
-                      secondary: true,
-                    ),
-                  ),
+                  gap(6),
+                  small(widget.parentLanguage.draft),
                 ],
-              )
-            else ...[
-              if (value.turn?['attempt'] == 0) ...[
-                button(
-                  'read-again',
-                  'फिर पढ़ें · Read again',
-                  () => move('read_again'),
-                  secondary: true,
-                ),
-                gap(11),
-              ],
-              button(
-                'skip',
-                'छोड़ें · Skip',
-                () => move('skip'),
-                secondary: true,
               ),
-            ],
-            gap(11),
-            deleteRetryGroup(
-              'end-session',
-              'समाप्त करें और मिटाएँ · End and delete session',
-              secondary: true,
             ),
           ],
         ),
-      ),
-    ],
-  );
-  Widget done() => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 45, 24, 30),
-    child: Column(
+        gap(20),
+        if (audioAvailable) listenButton('evidence'),
+        if (!deleteError) errorNote(),
+        gap(16),
+        button('next', 'आगे बढ़ें · Continue together', () => move('agree')),
+        gap(8),
+        Flex(
+          direction: large ? Axis.vertical : Axis.horizontal,
+          crossAxisAlignment: large
+              ? CrossAxisAlignment.stretch
+              : CrossAxisAlignment.center,
+          children: [
+            for (final (id, label, kind) in [
+              if (again) ('read-again', 'फिर पढ़ें · Read again', 'read_again'),
+              ('skip', 'छोड़ें · Skip', 'skip'),
+            ])
+              Flexible(
+                flex: large ? 0 : 1,
+                fit: large ? FlexFit.loose : FlexFit.tight,
+                child: button(
+                  id,
+                  label,
+                  () => move(kind),
+                  tone: ActionTone.quiet,
+                ),
+              ),
+          ],
+        ),
+        const Rule(space: 8),
+        deleteRetryGroup(
+          'end-session',
+          'समाप्त करें और मिटाएँ · End and delete session',
+          tone: ActionTone.quiet,
+        ),
+      ],
+    );
+    final margin = Space.margin(context);
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'आज की कहानी पूरी हुई।',
-          style: TextStyle(
-            fontFamily: 'NotoSansDevanagari',
-            fontSize: 40,
-            height: 1.3,
-            fontWeight: FontWeight.w700,
-            color: SilkColors.ink,
+        GatheredCloth(reduceMotion: reduceMotion, position: value.position),
+        Padding(
+          padding: EdgeInsets.fromLTRB(margin, tablet ? 36 : 18, margin, 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: wide ? 1000 : 640),
+              child: wide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: page),
+                        const SizedBox(width: 36),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 24),
+                            child: meaning,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [page, meaning],
+                    ),
+            ),
           ),
         ),
-        gap(12),
-        const Text(
-          'You read together today.',
-          style: TextStyle(fontSize: 23, color: SilkColors.deep),
-        ),
-        gap(30),
-        if (!deleteError) errorNote(),
-        deleteRetryGroup('finish', 'नई कहानी · Another story'),
       ],
+    );
+  }
+
+  Widget deleteRetryGroup(
+    String id,
+    String label, {
+    ActionTone tone = ActionTone.primary,
+  }) => Column(
+    key: deleteRetryKey,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (deleteError) errorNote(),
+      button(id, label, finish, tone: tone),
+    ],
+  );
+
+  Widget done(double height) => ConstrainedBox(
+    constraints: BoxConstraints(minHeight: height),
+    child: Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: Space.margin(context),
+        vertical: 32,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: Buta(height: (height * .32).clamp(120, 300))),
+          gap(28),
+          Semantics(
+            header: true,
+            child: Text(
+              'आज की कहानी पूरी हुई।',
+              style: Face.book(Space.isWide(context) ? 50 : 38),
+            ),
+          ),
+          gap(6),
+          Text(
+            'You read together today.',
+            style: Face.ui(20, color: Tone.quiet),
+          ),
+          gap(28),
+          if (!deleteError) errorNote(),
+          deleteRetryGroup('finish', 'नई कहानी · Another story'),
+        ],
+      ),
     ),
   );
+
   @override
   Widget build(BuildContext context) {
     final value = session;
+    final covered =
+        value != null && value.phase != 'done' && value.phase != 'revealed';
     return PopScope(
       canPop: widget.onExit == null,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop && widget.onExit != null && !busy) unawaited(finish());
       },
       child: Scaffold(
+        // The status bar sits on silk while the page is covered or gathered.
+        backgroundColor: covered || value?.phase == 'revealed'
+            ? Tone.deep
+            : Tone.paper,
         body: SafeArea(
           left: false,
           right: false,
-          child: LayoutBuilder(
-            builder: (context, constraints) => Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
-                child:
-                    value != null &&
-                        value.phase != 'done' &&
-                        value.phase != 'revealed'
-                    ? cover(value, constraints.maxHeight)
-                    : SingleChildScrollView(
-                        controller: scroll,
-                        child: value == null
-                            ? Column(
-                                children: [
-                                  if (busy)
-                                    const LinearProgressIndicator(
-                                      color: SilkColors.pink,
-                                    ),
-                                  errorNote(),
-                                  intro(),
-                                ],
-                              )
-                            : value.phase == 'done'
-                            ? done()
-                            : value.reveal != null
-                            ? TweenAnimationBuilder<double>(
-                                key: ValueKey('reveal-${value.turnId}'),
-                                tween: Tween(
-                                  begin: reduceMotion ? 0.0 : 1.0,
-                                  end: 1.0,
+          child: Container(
+            color: Tone.paper,
+            width: double.infinity,
+            height: double.infinity,
+            child: LayoutBuilder(
+              builder: (context, constraints) => covered
+                  ? cover(value, constraints.maxHeight)
+                  : SingleChildScrollView(
+                      controller: scroll,
+                      child: value == null
+                          ? Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 600,
                                 ),
-                                duration: reduceMotion
-                                    ? const Duration(milliseconds: 90)
-                                    : Duration.zero,
-                                builder: (context, opacity, child) =>
-                                    Opacity(opacity: opacity, child: child),
-                                child: reveal(value),
-                              )
-                            : cover(value, constraints.maxHeight),
-                      ),
-              ),
+                                child: Column(children: [errorNote(), intro()]),
+                              ),
+                            )
+                          : value.phase == 'done'
+                          ? Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 520,
+                                ),
+                                child: done(constraints.maxHeight),
+                              ),
+                            )
+                          : value.reveal != null
+                          ? TweenAnimationBuilder<double>(
+                              key: ValueKey('reveal-${value.turnId}'),
+                              tween: Tween(
+                                begin: reduceMotion ? 0.0 : 1.0,
+                                end: 1.0,
+                              ),
+                              duration: reduceMotion
+                                  ? const Duration(milliseconds: 90)
+                                  : Duration.zero,
+                              builder: (context, opacity, child) =>
+                                  Opacity(opacity: opacity, child: child),
+                              child: reveal(value),
+                            )
+                          : cover(value, constraints.maxHeight),
+                    ),
             ),
           ),
         ),
