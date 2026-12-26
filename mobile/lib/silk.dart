@@ -180,26 +180,29 @@ class GatheredCloth extends StatelessWidget {
     curve: Curves.easeOutBack,
     builder: (context, t, child) {
       final extent = t.clamp(0.0, 1.0).toDouble();
-      return ClipRect(
-        child: SizedBox(
-          key: const ValueKey('gathered-cloth'),
-          height:
-              (92.0 *
-                  MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0)) +
-              218 * extent,
-          width: double.infinity,
-          child: CustomPaint(
-            painter: SilkPainter(fold: 1 - extent),
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(22, 12, 22, 0),
-                child: Text(
-                  'समेतम · $position / 3',
-                  style: const TextStyle(
-                    color: SilkColors.paper,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+      return Semantics(
+        identifier: 'gathered-cloth',
+        child: ClipRect(
+          child: SizedBox(
+            key: const ValueKey('gathered-cloth'),
+            height:
+                (92.0 *
+                    MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0)) +
+                218 * extent,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: SilkPainter(fold: 1 - extent),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 0),
+                  child: Text(
+                    'समेतम · $position / 3',
+                    style: const TextStyle(
+                      color: SilkColors.paper,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),

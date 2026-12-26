@@ -57,6 +57,16 @@ double fittedQuestionSize(
   return minimum;
 }
 
+// Flutter Web's explicitly enabled semantics sets accessibleNavigation even
+// when the browser requests normal motion. Do not mistake that for a motion
+// preference. Native assistive-navigation suppression remains unchanged.
+@visibleForTesting
+bool shouldReduceReadingMotion({
+  required bool disableAnimations,
+  required bool accessibleNavigation,
+  required bool isWeb,
+}) => disableAnimations || (!isWeb && accessibleNavigation);
+
 class ReadingApp extends StatelessWidget {
   const ReadingApp({super.key, this.previewApi});
   final ReadingApi? previewApi;
@@ -122,9 +132,11 @@ class _ReadingHomeState extends State<ReadingHome> {
       mounted && generation == _generation && identical(session, expected);
   final deleteRetryKey = GlobalKey(), answerRetryKey = GlobalKey();
   bool get waiting => session?.phase == 'waiting';
-  bool get reduceMotion =>
-      MediaQuery.disableAnimationsOf(context) ||
-      MediaQuery.accessibleNavigationOf(context);
+  bool get reduceMotion => shouldReduceReadingMotion(
+    disableAnimations: MediaQuery.disableAnimationsOf(context),
+    accessibleNavigation: MediaQuery.accessibleNavigationOf(context),
+    isWeb: kIsWeb,
+  );
   @override
   void initState() {
     super.initState();

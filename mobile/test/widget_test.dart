@@ -116,6 +116,23 @@ void viewport(WidgetTester t, {Size size = const Size(390, 844)}) {
 }
 
 void main() {
+  test('web semantic navigation does not masquerade as reduced motion', () {
+    for (final web in [false, true]) {
+      for (final navigation in [false, true]) {
+        for (final reduce in [false, true]) {
+          expect(
+            shouldReduceReadingMotion(
+              disableAnimations: reduce,
+              accessibleNavigation: navigation,
+              isWeb: web,
+            ),
+            reduce || (!web && navigation),
+          );
+        }
+      }
+    }
+  });
+
   WidgetController.hitTestWarningShouldBeFatal = true;
   testWidgets('landing discloses generated voice and no photo controls', (
     t,
