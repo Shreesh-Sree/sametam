@@ -118,7 +118,7 @@ class _SametamShellState extends State<SametamShell> {
     Color color = Tone.ink,
     FontWeight weight = FontWeight.w400,
     double height = 1.45,
-  }) => Text(
+  }) => WholeWords(
     s,
     style: Face.ui(size, color: color, weight: weight, height: height),
   );
@@ -126,7 +126,7 @@ class _SametamShellState extends State<SametamShell> {
   Widget title(String s, {double size = 34, Color color = Tone.ink}) =>
       Semantics(
         header: true,
-        child: Text(s, style: Face.book(size, color: color)),
+        child: WholeWords(s, style: Face.book(size, color: color)),
       );
   Widget button(
     String id,
@@ -473,10 +473,16 @@ class _SametamShellState extends State<SametamShell> {
   Widget masthead() => Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
-      Flexible(child: wordmark(size: 24)),
+      Flexible(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: wordmark(size: 24),
+        ),
+      ),
       const SizedBox(width: 12),
       Flexible(
-        child: Text(
+        child: WholeWords(
           t('guestOnly'),
           textAlign: TextAlign.end,
           style: Face.ui(
@@ -691,6 +697,28 @@ class _SametamShellState extends State<SametamShell> {
   Widget navItem(ShellPage p, String label, IconData icon, IconData filled) {
     final selected = p == page;
     final color = selected ? Tone.silk : Tone.quiet;
+    var style = Face.ui(
+      13,
+      color: color,
+      height: 1.2,
+      weight: selected ? FontWeight.w700 : FontWeight.w500,
+    );
+    // Three items share a phone's width; the tablet rail is 104 wide.
+    final room = Space.isWide(context)
+        ? 104.0
+        : (MediaQuery.sizeOf(context).width -
+                  MediaQuery.paddingOf(context).horizontal) /
+              3;
+    style = style.copyWith(
+      fontSize:
+          13 *
+          wholeWordScale(
+            label,
+            style,
+            MediaQuery.textScalerOf(context),
+            room - 8,
+          ),
+    );
     return Semantics(
       key: ValueKey('nav-${p.name}'),
       identifier: 'nav-${p.name}',
@@ -708,16 +736,7 @@ class _SametamShellState extends State<SametamShell> {
               children: [
                 Icon(selected ? filled : icon, color: color, size: 25),
                 gap(3),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: Face.ui(
-                    13,
-                    color: color,
-                    height: 1.2,
-                    weight: selected ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
+                Text(label, textAlign: TextAlign.center, style: style),
               ],
             ),
           ),

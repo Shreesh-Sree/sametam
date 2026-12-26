@@ -14,6 +14,8 @@ For Android, a reachable HTTPS URL hosting the preview is needed for device use;
 
 `lib/design/` holds the look: `tokens.dart` (colour, type, spacing, motion), `components.dart` (buttons, notices, language tiles), and `cover.dart` and `buta.dart` (the drawings). `lib/silk.dart` draws the cloth. These files hold no app rules and make no requests.
 
+`test/covered_test.dart` looks for words that are covered, cut off or split in two on small, sideways and enlarged screens.
+
 `test/look_test.dart` compares 68 pictures at 360, 390, 430 and 820 px with `test/looks`. They were made on Linux with Flutter 3.50.4.
 
 ```sh

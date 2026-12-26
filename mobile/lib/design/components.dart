@@ -20,6 +20,65 @@ TextSpan twoVoices(String label, TextStyle style) {
   );
 }
 
+/// How far [text] must shrink so that its longest word fits [width]. A word
+/// broken in the middle is harder to read than a slightly smaller one.
+double wholeWordScale(
+  String text,
+  TextStyle style,
+  TextScaler scaler,
+  double width,
+) {
+  if (!width.isFinite || width <= 0) return 1;
+  final size = scaler.scale(style.fontSize ?? 16);
+  var widest = width;
+  for (final word in text.split(RegExp(r'\s+')).toSet()) {
+    if (word.length * size * 1.3 <= width) continue;
+    final painter = TextPainter(
+      text: TextSpan(text: word, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    if (painter.width > widest) widest = painter.width;
+    painter.dispose();
+  }
+  return widest > width ? (width - .5) / widest : 1;
+}
+
+/// Text that only breaks between words, at any text size and in any script.
+class WholeWords extends StatelessWidget {
+  const WholeWords(
+    this.text, {
+    super.key,
+    required this.style,
+    this.textAlign,
+    this.twoVoiced = false,
+  });
+  final String text;
+  final TextStyle style;
+  final TextAlign? textAlign;
+
+  /// Draw "हिन्दी · English" with the first language leading.
+  final bool twoVoiced;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final fitted = style.copyWith(
+        fontSize:
+            (style.fontSize ?? 16) *
+            wholeWordScale(
+              text,
+              style,
+              MediaQuery.textScalerOf(context),
+              box.maxWidth,
+            ),
+      );
+      return twoVoiced
+          ? Text.rich(twoVoices(text, fitted), textAlign: textAlign)
+          : Text(text, style: fitted, textAlign: textAlign);
+    },
+  );
+}
+
 enum ActionTone {
   /// The one thing to do next.
   primary,
@@ -85,8 +144,10 @@ class SametamAction extends StatelessWidget {
           const SizedBox(width: 10),
         ],
         Flexible(
-          child: Text.rich(
-            twoVoices(label, style),
+          child: WholeWords(
+            label,
+            style: style,
+            twoVoiced: true,
             textAlign: TextAlign.center,
           ),
         ),
@@ -201,7 +262,7 @@ class Notice extends StatelessWidget {
             const SizedBox(width: 8),
           ],
           Expanded(
-            child: Text(
+            child: WholeWords(
               text,
               style:
                   style?.copyWith(color: color) ??

@@ -475,13 +475,14 @@ class _ReadingHomeState extends State<ReadingHome> {
     );
   }
 
-  Widget small(String s, {bool cloth = false, double size = 14.5}) => Text(
-    s,
-    style: Face.ui(
-      size,
-      color: cloth ? Tone.sheet : Tone.quiet,
-    ).copyWith(fontFamilyFallback: voices),
-  );
+  Widget small(String s, {bool cloth = false, double size = 14.5}) =>
+      WholeWords(
+        s,
+        style: Face.ui(
+          size,
+          color: cloth ? Tone.sheet : Tone.quiet,
+        ).copyWith(fontFamilyFallback: voices),
+      );
   Widget button(
     String id,
     String label,
@@ -745,7 +746,7 @@ class _ReadingHomeState extends State<ReadingHome> {
     final question = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
+        WholeWords(
           widget.parentLanguage.draft,
           style: Face.ui(
             14,
@@ -754,7 +755,7 @@ class _ReadingHomeState extends State<ReadingHome> {
           ).copyWith(fontFamilyFallback: voices),
         ),
         if (scrollWhole)
-          Text(
+          WholeWords(
             say(Say.scroll),
             style: Face.ui(14, color: Tone.zari, height: 1.4),
           ),
@@ -796,7 +797,7 @@ class _ReadingHomeState extends State<ReadingHome> {
         ),
         if (!compact) ...[
           gap(6),
-          Text(
+          WholeWords(
             say(Say.liftHelp),
             textAlign: TextAlign.center,
             style: Face.ui(13.5, color: Tone.sheet, height: 1.3),
@@ -847,7 +848,7 @@ class _ReadingHomeState extends State<ReadingHome> {
                 ),
               ] else
                 inset(
-                  Text(
+                  WholeWords(
                     compact ? say(Say.hearChildShort) : say(Say.hearChild),
                     textAlign: TextAlign.center,
                     style: Face.ui(
@@ -1041,7 +1042,7 @@ class _ReadingHomeState extends State<ReadingHome> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (!wide) gap(18),
-                  Text(
+                  WholeWords(
                     hindi
                         ? 'हिन्दी अर्थ / Prepared Hindi meaning'
                         : 'Prepared meaning · ${widget.parentLanguage.label}',
