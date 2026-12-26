@@ -30,7 +30,8 @@ class _SametamShellState extends State<SametamShell> {
   ParentLanguage parentLanguage = ParentLanguage.hindi;
   ParentLanguage? loadingParent;
   String? fontError;
-  Set<ParentLanguage> supportedParents = {ParentLanguage.hindi};
+  Set<ParentLanguage> supportedParents = {};
+  bool healthPending = false, healthFailed = false;
   bool get selectedAudio => audio && parentLanguage == ParentLanguage.hindi;
   bool large = false, reduce = false, audio = false, authConfigured = false;
   String t(String key) => ShellCopy(language).t(key);
@@ -46,14 +47,25 @@ class _SametamShellState extends State<SametamShell> {
               ? '${Uri.base.origin}/api'
               : 'http://10.0.2.2:8080',
         );
-    api.googleAuthConfigured().then((result) {
-      if (mounted) setState(() => authConfigured = result);
+    refreshCapabilities();
+  }
+
+  Future<void> refreshCapabilities() async {
+    if (healthPending) return;
+    setState(() {
+      healthPending = true;
+      healthFailed = false;
     });
-    api.fixtureLanguages().then((result) {
-      if (mounted) setState(() => supportedParents = result);
-    });
-    api.fixtureAudioAvailable().then((result) {
-      if (mounted) setState(() => audio = result);
+    final result = await api.previewCapabilities();
+    if (!mounted) return;
+    setState(() {
+      healthPending = false;
+      healthFailed = result == null;
+      if (result != null) {
+        supportedParents = result.parents;
+        authConfigured = result.googleConfigured;
+        audio = result.audioAvailable;
+      }
     });
   }
 
@@ -401,6 +413,17 @@ class _SametamShellState extends State<SametamShell> {
       gap(10),
       text(t('fixed'), size: 13),
       gap(10),
+      if (healthPending) text(t('healthLoading'), size: 13),
+      if (healthFailed || (!healthPending && supportedParents.isEmpty)) ...[
+        text(t(healthFailed ? 'healthRetry' : 'healthEmpty'), size: 13),
+        gap(8),
+        button(
+          'retry-capabilities',
+          t('retryCapabilities'),
+          refreshCapabilities,
+          secondary: true,
+        ),
+      ],
       Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -474,6 +497,7 @@ class _SametamShellState extends State<SametamShell> {
         t(featured ? 'openLibrary' : 'start'),
         featured ||
                 (supportedParents.contains(parentLanguage) &&
+                    !healthPending &&
                     loadingParent == null)
             ? () => go(featured ? ShellPage.library : ShellPage.reading)
             : null,

@@ -57,6 +57,18 @@ class ReadingReply {
   String? get turnId => turn?['turn_id'] as String?;
 }
 
+/// One capability snapshot from the same guest server and the same request.
+/// A failed or malformed reply is not proof that languages are unavailable.
+class PreviewCapabilities {
+  const PreviewCapabilities({
+    required this.parents,
+    required this.audioAvailable,
+    required this.googleConfigured,
+  });
+  final Set<ParentLanguage> parents;
+  final bool audioAvailable, googleConfigured;
+}
+
 class ReadingApi {
   final http.Client client;
   final String base;
@@ -121,6 +133,41 @@ class ReadingApi {
       rethrow;
     } finally {
       _activeRequests.remove(abort);
+    }
+  }
+
+  /// Returns null for an unavailable or malformed capability snapshot, while
+  /// preserving the known Hindi-only contract of older fixture servers.
+  Future<PreviewCapabilities?> previewCapabilities() async {
+    try {
+      final response = await _request(
+        'GET',
+        '/health',
+        const Duration(seconds: 5),
+      );
+      if (response.statusCode != 200) return null;
+      final content = jsonDecode(response.body);
+      if (content is! Map || content['fixture_audio_available'] is! bool) {
+        return null;
+      }
+      final available = content['fixture_parent_languages'];
+      if (content.containsKey('fixture_parent_languages') && available is! List) {
+        return null;
+      }
+      final parents = available == null
+          ? {ParentLanguage.hindi}
+          : ParentLanguage.values
+                .where((p) => (available as List).contains(p.code))
+                .toSet();
+      return PreviewCapabilities(
+        parents: Set<ParentLanguage>.unmodifiable(parents),
+        audioAvailable: content['fixture_audio_available'] == true,
+        googleConfigured:
+            content['auth_enabled'] == true &&
+            content['auth_provider'] == 'google',
+      );
+    } catch (_) {
+      return null;
     }
   }
 

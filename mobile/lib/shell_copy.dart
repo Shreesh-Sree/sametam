@@ -110,6 +110,26 @@ const _copy = <String, List<String>>{
     'मूल तमिल पाठ स्थिर है। नीचे पढ़ने की भाषा चुनें।',
     'தமிழ் மூல உரை மாறாது. கீழே படிக்கும் மொழியைத் தேர்ந்தெடுக்கவும்.',
   ],
+  'healthLoading': [
+    'Checking available reading languages…',
+    'उपलब्ध पढ़ने की भाषाएँ जाँची जा रही हैं…',
+    'கிடைக்கும் வாசிப்பு மொழிகள் சரிபார்க்கப்படுகின்றன…',
+  ],
+  'healthRetry': [
+    'Could not check available reading languages. Please retry.',
+    'उपलब्ध पढ़ने की भाषाएँ जाँची नहीं जा सकीं। फिर कोशिश करें।',
+    'கிடைக்கும் வாசிப்பு மொழிகளைச் சரிபார்க்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
+  ],
+  'healthEmpty': [
+    'No supported reading languages were reported by the server.',
+    'सर्वर ने कोई समर्थित पठन भाषा नहीं बताई।',
+    'ஆதரிக்கப்படும் வாசிப்பு மொழிகளைச் சேவையகம் வழங்கவில்லை.',
+  ],
+  'retryCapabilities': [
+    'Retry language check',
+    'भाषाएँ फिर जाँचें',
+    'மொழிகளை மீண்டும் சரிபார்க்கவும்',
+  ],
   'fontLoading': [
     'Loading the selected local script…',
     'चुनी हुई स्थानीय लिपि लोड हो रही है…',

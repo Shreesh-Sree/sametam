@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:flutter/services.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -125,8 +127,11 @@ class ShellHarness {
     this.auth = false,
     this.failDelete = false,
     this.multilingual = false,
+    this.healthFailures = 0,
   });
   final bool auth, failDelete, multilingual;
+  final int healthFailures;
+  int healthCalls = 0;
   int position = 1;
   final requests = <String>[];
   Map<String, dynamic>? fixture;
@@ -137,7 +142,8 @@ class ShellHarness {
     client: MockClient((request) async {
       final path = request.url.path;
       requests.add('${request.method} $path');
-      if (path.endsWith('/health'))
+      if (path.endsWith('/health')) {
+        if (++healthCalls <= healthFailures) return http.Response('', 503);
         return http.Response(
           jsonEncode({
             'auth_enabled': auth,
@@ -150,6 +156,7 @@ class ShellHarness {
           }),
           200,
         );
+      }
       if (request.method == 'DELETE') {
         deletes++;
         return http.Response('', failDelete && deletes == 1 ? 502 : 204);
@@ -282,6 +289,56 @@ void main() {
       expect(find.textContaining('Photograph page'), findsNothing);
       expect(find.textContaining('Upload'), findsNothing);
       expect(h.requests.where((p) => p.contains('/sessions')), isEmpty);
+      h.api.dispose();
+    },
+  );
+  testWidgets(
+    'transient health failure is visible and retry restores all ten draft languages',
+    (t) async {
+      viewport(t);
+      final h = ShellHarness(multilingual: true, healthFailures: 1);
+      await t.pumpWidget(
+        SametamShell(previewApi: h.api),
+      );
+      await t.pumpAndSettle();
+      expect(h.healthCalls, 1);
+      await tapId(t, 'guest-preview');
+      await tapId(t, 'open-library');
+      expect(find.byKey(const ValueKey('parent-hi-IN')), findsNothing);
+      expect(
+        find.text('Could not check available reading languages. Please retry.'),
+        findsOneWidget,
+      );
+      final start = find.descendant(
+        of: find.byKey(const ValueKey('start-story')),
+        matching: find.byType(FilledButton),
+      );
+      expect(t.widget<FilledButton>(start).onPressed, isNull);
+      expect(h.fixture, isNull);
+      await tapId(t, 'retry-capabilities');
+      expect(h.healthCalls, 2);
+      expect(find.byKey(const ValueKey('retry-capabilities')), findsNothing);
+      for (final language in ParentLanguage.values) {
+        expect(find.byKey(ValueKey('parent-${language.code}')), findsOneWidget);
+      }
+      await tapId(t, 'parent-ta-IN');
+      await tapId(t, 'start-story');
+      expect(h.fixture?['parent_lang'], 'ta-IN');
+      expect(
+        h.requests.where(
+          (p) =>
+              p.contains('/auth/') ||
+              p.contains('/photo') ||
+              p.contains('/audio/'),
+        ),
+        isEmpty,
+      );
+      await tapText(t, 'मैंने सवाल पढ़ लिया · I read the question');
+      await tapText(t, 'साथ में उठाएँ / Lift together');
+      expect(find.text('மீனா மூன்று விதைகளை நட்டாள்.'), findsNWidgets(2));
+      await tapText(t, 'समाप्त करें और मिटाएँ · End and delete session');
+      expect(h.deletes, 1);
+      expect(t.takeException(), isNull);
       h.api.dispose();
     },
   );
@@ -505,6 +562,7 @@ void main() {
                 expect(painter.height, lessThanOrEqualTo(box.height + 1));
                 painter.dispose();
               }
+
               for (int n = 0; n < 3; n++) {
                 final f = find.byKey(const ValueKey('prepared-question'));
                 final text = t.widget<Text>(f);
