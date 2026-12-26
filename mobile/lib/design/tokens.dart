@@ -61,7 +61,19 @@ abstract final class Pace {
 /// literature. Everything a person says or presses is set in Anek, one family
 /// that covers all ten reading languages.
 abstract final class Face {
-  static const uiFallback = ['AnekDevanagari', 'AnekTamil'];
+  /// Every script the controls may use. A script that has not been loaded is
+  /// skipped, and a parent's own is loaded before their story starts.
+  static const uiFallback = [
+    'AnekDevanagari',
+    'AnekTamil',
+    'AnekTelugu',
+    'AnekMalayalam',
+    'AnekKannada',
+    'AnekBangla',
+    'AnekGujarati',
+    'AnekGurmukhi',
+    'AnekOdia',
+  ];
   static const bookFallback = [
     'TiroTamil',
     'AnekLatin',

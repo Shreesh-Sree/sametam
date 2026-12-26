@@ -8,13 +8,12 @@ import 'api.dart';
 import 'playback.dart';
 import 'silk.dart';
 import 'parent_fonts.dart';
+import 'reading_copy.dart';
 import 'design/buta.dart';
 import 'design/components.dart';
 import 'design/tokens.dart';
 
 const brand = String.fromEnvironment('APP_NAME', defaultValue: 'Sametam');
-const noAudio =
-    'इस प्रति में ऑडियो उपलब्ध नहीं है। सवाल और कहानी का पाठ पढ़ें। / Audio is unavailable in this copy. Read the question and page text.';
 
 /// Choose a readable size using the same actual font/scaler and width as
 /// the rendered paragraph. A word may only wrap at whitespace.
@@ -451,8 +450,31 @@ class _ReadingHomeState extends State<ReadingHome> {
     if (mounted) setState(() => speaking = null);
   }
 
+  /// The controls speak the language the parent picked, never another one.
+  String say(Say line) => line.label(widget.parentLanguage);
+  String get trouble {
+    const hindi = 'अभी यह काम नहीं हुआ। फिर कोशिश करें। / Please try again.';
+    return widget.parentLanguage == ParentLanguage.hindi
+        ? error!
+        : error!.replaceFirst(hindi, say(Say.retry));
+  }
+
   Widget gap([double h = 16]) => SizedBox(height: h);
   List<String> get voices => [widget.parentLanguage.font, ...Face.uiFallback];
+  String? get progressWord => Say.question.alone(widget.parentLanguage);
+
+  /// A headline in the parent's script. The book face draws Hindi, Marathi and
+  /// Tamil; the other scripts use their own Anek.
+  TextStyle headline(double size) {
+    final own = widget.parentLanguage.font;
+    final style = Face.book(size);
+    return style.copyWith(
+      fontFamilyFallback: [...Face.bookFallback, own],
+      height: widget.parentLanguage.coreFont ? null : Face.leading(own),
+      fontWeight: widget.parentLanguage.coreFont ? null : FontWeight.w600,
+    );
+  }
+
   Widget small(String s, {bool cloth = false, double size = 14.5}) => Text(
     s,
     style: Face.ui(
@@ -482,14 +504,12 @@ class _ReadingHomeState extends State<ReadingHome> {
       ? const SizedBox.shrink()
       : Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Notice(error!, trouble: true, onCloth: cloth),
+          child: Notice(trouble, trouble: true, onCloth: cloth),
         );
 
   Widget listenButton(String kind, {bool cloth = false}) => button(
     kind == 'question' ? 'listen-question' : 'listen-page',
-    kind == 'question'
-        ? 'सवाल सुनें · Listen to question'
-        : 'पन्ना सुनें · Hear the page',
+    kind == 'question' ? say(Say.hearQuestion) : say(Say.hearPage),
     () => speak(kind),
     cloth: cloth,
     tone: ActionTone.secondary,
@@ -497,26 +517,29 @@ class _ReadingHomeState extends State<ReadingHome> {
     working: speaking == kind,
   );
 
+  bool get hindi => widget.parentLanguage == ParentLanguage.hindi;
   Widget introWords() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Semantics(
         header: true,
-        child: Text(
+        child: fittedReveal(
           'Different languages.\nOne story.',
-          style: Face.book(Space.isWide(context) ? 48 : 38),
+          Face.book(38),
+          Space.isWide(context) ? 48 : 38,
         ),
       ),
       gap(10),
-      Text(
-        'अपने बच्चे के साथ कहानी पढ़ें।',
-        style: Face.ui(20, weight: FontWeight.w600),
-      ),
+      if (hindi)
+        Text(
+          'अपने बच्चे के साथ कहानी पढ़ें।',
+          style: Face.ui(20, weight: FontWeight.w600),
+        ),
       Text('Read together, in your own language.', style: Face.ui(17)),
       gap(20),
       button(
         'sample',
-        'नमूना कहानी · Try a sample',
+        say(Say.sample),
         startFixture,
         icon: Icons.menu_book_outlined,
       ),
@@ -532,7 +555,7 @@ class _ReadingHomeState extends State<ReadingHome> {
         gap(8),
         button(
           'back-preview',
-          'पूर्वावलोकन पर लौटें / Back to preview',
+          say(Say.backToPreview),
           finish,
           tone: ActionTone.quiet,
         ),
@@ -540,10 +563,10 @@ class _ReadingHomeState extends State<ReadingHome> {
       const Rule(),
       small(
         previewHasAudio == true
-            ? 'Prepared speech is available in this copy. / इस प्रति में तैयार आवाज़ उपलब्ध है।'
+            ? 'Prepared speech is available in this copy.${hindi ? ' / इस प्रति में तैयार आवाज़ उपलब्ध है।' : ''}'
             : previewHasAudio == false
-            ? 'No speech clips in this copy. Read by text. / इस प्रति में आवाज़ उपलब्ध नहीं है। पाठ पढ़ें।'
-            : 'Read the story by text. / कहानी का पाठ पढ़ें।',
+            ? 'No speech clips in this copy. Read by text.${hindi ? ' / इस प्रति में आवाज़ उपलब्ध नहीं है। पाठ पढ़ें।' : ''}'
+            : 'Read the story by text.${hindi ? ' / कहानी का पाठ पढ़ें।' : ''}',
       ),
       gap(10),
       small(
@@ -553,10 +576,12 @@ class _ReadingHomeState extends State<ReadingHome> {
       small(
         'Offline sample only (no live AI calls). The synthetic story, translated wording and generated Hindi speech have not been independently reviewed by fluent speakers. Not a reading assessment.',
       ),
-      gap(10),
-      small(
-        'केवल ऑफ़लाइन नमूना (लाइव AI कॉल नहीं)। इस काल्पनिक कहानी, अनूदित पाठ और AI से बनी हिन्दी आवाज़ की स्वतंत्र समीक्षा धाराप्रवाह हिन्दी और तमिल बोलने वालों ने अभी नहीं की है। यह पढ़ने का मूल्यांकन नहीं है।',
-      ),
+      if (hindi) ...[
+        gap(10),
+        small(
+          'केवल ऑफ़लाइन नमूना (लाइव AI कॉल नहीं)। इस काल्पनिक कहानी, अनूदित पाठ और AI से बनी हिन्दी आवाज़ की स्वतंत्र समीक्षा धाराप्रवाह हिन्दी और तमिल बोलने वालों ने अभी नहीं की है। यह पढ़ने का मूल्यांकन नहीं है।',
+        ),
+      ],
     ],
   );
 
@@ -642,17 +667,25 @@ class _ReadingHomeState extends State<ReadingHome> {
                     size: 32,
                     color: enabled ? Tone.ink : Tone.zari,
                   ),
-                  Text(
-                    side == 0 ? 'आप\nYou' : 'बच्चा\nChild',
-                    textAlign: TextAlign.center,
-                    textScaler: MediaQuery.textScalerOf(
-                      context,
-                    ).clamp(maxScaleFactor: 1.5),
-                    style: Face.ui(
-                      14,
-                      color: enabled ? Tone.ink : Tone.sheet,
-                      weight: FontWeight.w700,
-                      height: 1.2,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        side == 0
+                            ? '${Say.you.alone(widget.parentLanguage)}\nYou'
+                            : '${Say.child.alone(widget.parentLanguage)}\nChild',
+                        textAlign: TextAlign.center,
+                        textScaler: MediaQuery.textScalerOf(
+                          context,
+                        ).clamp(maxScaleFactor: 1.5),
+                        style: Face.ui(
+                          14,
+                          color: enabled ? Tone.ink : Tone.sheet,
+                          weight: FontWeight.w700,
+                          height: 1.2,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -722,7 +755,7 @@ class _ReadingHomeState extends State<ReadingHome> {
         ),
         if (scrollWhole)
           Text(
-            'नीचे स्क्रॉल करें · Scroll for more',
+            say(Say.scroll),
             style: Face.ui(14, color: Tone.zari, height: 1.4),
           ),
         gap(compact ? 8 : 18),
@@ -743,11 +776,32 @@ class _ReadingHomeState extends State<ReadingHome> {
         if (audioAvailable)
           listenButton('question', cloth: true)
         else
-          const Notice(
-            'ऑडियो नहीं / Audio is unavailable in this copy.',
+          Notice(
+            say(Say.noAudio),
             onCloth: true,
             icon: Icons.volume_off_outlined,
           ),
+      ],
+    );
+    // On a phone, very large words need the full width, under the two tabs.
+    final roomy = scale >= 1.6 && width < 480;
+    final lifting = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        button(
+          'answer-heard',
+          say(Say.lift),
+          waiting ? lift : null,
+          cloth: true,
+        ),
+        if (!compact) ...[
+          gap(6),
+          Text(
+            say(Say.liftHelp),
+            textAlign: TextAlign.center,
+            style: Face.ui(13.5, color: Tone.sheet, height: 1.3),
+          ),
+        ],
       ],
     );
     final cloth = SizedBox(
@@ -769,7 +823,11 @@ class _ReadingHomeState extends State<ReadingHome> {
               inset(
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: StitchProgress(position: value.position, total: 3),
+                  child: StitchProgress(
+                    position: value.position,
+                    total: 3,
+                    word: progressWord,
+                  ),
                 ),
               ),
               gap(compact ? 8 : 16),
@@ -782,7 +840,7 @@ class _ReadingHomeState extends State<ReadingHome> {
                 inset(
                   button(
                     'text-fallback',
-                    'मैंने सवाल पढ़ लिया · I read the question',
+                    say(Say.readQuestion),
                     () => move('question_played'),
                     cloth: true,
                   ),
@@ -790,9 +848,7 @@ class _ReadingHomeState extends State<ReadingHome> {
               ] else
                 inset(
                   Text(
-                    compact
-                        ? 'बच्चे का जवाब सुनें / Hear their answer'
-                        : 'बच्चे का जवाब सुनें। / Listen to your child.',
+                    compact ? say(Say.hearChildShort) : say(Say.hearChild),
                     textAlign: TextAlign.center,
                     style: Face.ui(
                       compact ? 16 : 19,
@@ -818,36 +874,13 @@ class _ReadingHomeState extends State<ReadingHome> {
                         SizedBox(width: gutter),
                         grip(0, gutter: gutter),
                         const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              button(
-                                'answer-heard',
-                                'साथ में उठाएँ / Lift together',
-                                waiting ? lift : null,
-                                cloth: true,
-                              ),
-                              if (!compact) ...[
-                                gap(6),
-                                Text(
-                                  'दोनों पकड़ें, या यहाँ दबाएँ / Lift both or tap',
-                                  textAlign: TextAlign.center,
-                                  style: Face.ui(
-                                    13.5,
-                                    color: Tone.sheet,
-                                    height: 1.3,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
+                        Expanded(child: roomy ? const SizedBox() : lifting),
                         const SizedBox(width: 10),
                         grip(1, gutter: gutter),
                         SizedBox(width: gutter),
                       ],
                     ),
+                    if (roomy) ...[gap(12), inset(lifting)],
                   ],
                 ),
               SizedBox(
@@ -867,38 +900,37 @@ class _ReadingHomeState extends State<ReadingHome> {
               if (!answerError && error != null)
                 inset(
                   compact
-                      ? const Notice(
-                          'फिर कोशिश करें / Please try again.',
-                          trouble: true,
-                          onCloth: true,
-                        )
+                      ? Notice(say(Say.retry), trouble: true, onCloth: true)
                       : errorNote(cloth: true),
                 ),
+              // Large words stack, so none has to break in the middle.
               inset(
-                Row(
+                Flex(
+                  direction: scrollWhole ? Axis.vertical : Axis.horizontal,
+                  crossAxisAlignment: scrollWhole
+                      ? CrossAxisAlignment.stretch
+                      : CrossAxisAlignment.center,
                   children: [
-                    if (!asking)
-                      Expanded(
+                    for (final (id, line, share, act) in [
+                      if (!asking) ('skip', Say.skip, 2, () => move('skip')),
+                      (
+                        'end-session',
+                        compact || width < 420 ? Say.endShort : Say.end,
+                        3,
+                        finish,
+                      ),
+                    ])
+                      Flexible(
+                        flex: scrollWhole ? 0 : share,
+                        fit: scrollWhole ? FlexFit.loose : FlexFit.tight,
                         child: button(
-                          'skip',
-                          'छोड़ें · Skip',
-                          () => move('skip'),
+                          id,
+                          say(line),
+                          act,
                           cloth: true,
                           tone: ActionTone.quiet,
                         ),
                       ),
-                    Expanded(
-                      flex: 2,
-                      child: button(
-                        'end-session',
-                        compact || width < 420
-                            ? 'मिटाएँ / End & delete'
-                            : 'समाप्त करें और मिटाएँ · End and delete',
-                        finish,
-                        cloth: true,
-                        tone: ActionTone.quiet,
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -956,7 +988,11 @@ class _ReadingHomeState extends State<ReadingHome> {
         gap(20),
         Semantics(
           header: true,
-          child: Text('कहानी क्या कहती है', style: Face.book(tablet ? 42 : 30)),
+          child: fittedReveal(
+            Say.storySays.alone(widget.parentLanguage),
+            headline(30),
+            tablet ? 42 : 30,
+          ),
         ),
         Text('From the page', style: Face.ui(16, color: Tone.quiet)),
         gap(18),
@@ -1006,7 +1042,7 @@ class _ReadingHomeState extends State<ReadingHome> {
                 children: [
                   if (!wide) gap(18),
                   Text(
-                    widget.parentLanguage == ParentLanguage.hindi
+                    hindi
                         ? 'हिन्दी अर्थ / Prepared Hindi meaning'
                         : 'Prepared meaning · ${widget.parentLanguage.label}',
                     style: Face.ui(
@@ -1042,7 +1078,7 @@ class _ReadingHomeState extends State<ReadingHome> {
         if (audioAvailable) listenButton('evidence'),
         if (!deleteError) errorNote(),
         gap(16),
-        button('next', 'आगे बढ़ें · Continue together', () => move('agree')),
+        button('next', say(Say.next), () => move('agree')),
         gap(8),
         Flex(
           direction: large ? Axis.vertical : Axis.horizontal,
@@ -1051,8 +1087,8 @@ class _ReadingHomeState extends State<ReadingHome> {
               : CrossAxisAlignment.center,
           children: [
             for (final (id, label, kind) in [
-              if (again) ('read-again', 'फिर पढ़ें · Read again', 'read_again'),
-              ('skip', 'छोड़ें · Skip', 'skip'),
+              if (again) ('read-again', say(Say.again), 'read_again'),
+              ('skip', say(Say.skip), 'skip'),
             ])
               Flexible(
                 flex: large ? 0 : 1,
@@ -1069,7 +1105,7 @@ class _ReadingHomeState extends State<ReadingHome> {
         const Rule(space: 8),
         deleteRetryGroup(
           'end-session',
-          'समाप्त करें और मिटाएँ · End and delete session',
+          say(Say.endSession),
           tone: ActionTone.quiet,
         ),
       ],
@@ -1078,7 +1114,11 @@ class _ReadingHomeState extends State<ReadingHome> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GatheredCloth(reduceMotion: reduceMotion, position: value.position),
+        GatheredCloth(
+          reduceMotion: reduceMotion,
+          position: value.position,
+          word: progressWord,
+        ),
         Padding(
           padding: EdgeInsets.fromLTRB(margin, tablet ? 36 : 18, margin, 24),
           child: Center(
@@ -1137,9 +1177,10 @@ class _ReadingHomeState extends State<ReadingHome> {
           gap(28),
           Semantics(
             header: true,
-            child: Text(
-              'आज की कहानी पूरी हुई।',
-              style: Face.book(Space.isWide(context) ? 50 : 38),
+            child: fittedReveal(
+              Say.finished.alone(widget.parentLanguage),
+              headline(30),
+              Space.isWide(context) ? 50 : 38,
             ),
           ),
           gap(6),
@@ -1147,9 +1188,11 @@ class _ReadingHomeState extends State<ReadingHome> {
             'You read together today.',
             style: Face.ui(20, color: Tone.quiet),
           ),
+          gap(6),
+          small(widget.parentLanguage.draft),
           gap(28),
           if (!deleteError) errorNote(),
-          deleteRetryGroup('finish', 'नई कहानी · Another story'),
+          deleteRetryGroup('finish', say(Say.another)),
         ],
       ),
     ),

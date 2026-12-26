@@ -175,9 +175,9 @@ const _copy = <String, List<String>>{
   ],
   'interface': ['Interface language', 'ऐप की भाषा', 'செயலியின் மொழி'],
   'interfaceHelp': [
-    'Changes navigation and settings. Reading controls are Hindi/English; the Tamil source and selected parent reading language do not change.',
-    'नेविगेशन और सेटिंग बदलती हैं। पढ़ने के नियंत्रण हिन्दी/अंग्रेज़ी में हैं; तमिल मूल और चुनी हुई पढ़ने की भाषा नहीं बदलती।',
-    'வழிசெலுத்தல், அமைப்புகளின் மொழி மாறும். வாசிப்பு கட்டுப்பாடுகள் இந்தி/ஆங்கிலம்; தமிழ் மூலமும் தேர்ந்தெடுத்த படிக்கும் மொழியும் மாறாது.',
+    'Changes navigation and settings. Reading buttons follow the language you read in, with English beside them; the Tamil source does not change.',
+    'नेविगेशन और सेटिंग बदलती हैं। पढ़ने के बटन आपकी पढ़ने की भाषा में हैं, साथ में अंग्रेज़ी; तमिल मूल नहीं बदलता।',
+    'வழிசெலுத்தல், அமைப்புகளின் மொழி மாறும். வாசிப்புப் பொத்தான்கள் நீங்கள் படிக்கும் மொழியிலும் ஆங்கிலத்திலும் இருக்கும்; தமிழ் மூலம் மாறாது.',
   ],
   'reading': [
     'READING PREFERENCES',

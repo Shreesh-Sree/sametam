@@ -209,7 +209,9 @@ class GatheredCloth extends StatelessWidget {
     required this.reduceMotion,
     required this.position,
     this.total = 3,
+    this.word,
   });
+  final String? word;
   final bool reduceMotion;
   final int position, total;
   @override
@@ -242,7 +244,7 @@ class GatheredCloth extends StatelessWidget {
       alignment: Alignment.topLeft,
       child: Padding(
         padding: EdgeInsets.fromLTRB(Space.margin(context), 14, 22, 0),
-        child: StitchProgress(position: position, total: total),
+        child: StitchProgress(position: position, total: total, word: word),
       ),
     ),
   );
@@ -255,12 +257,17 @@ class StitchProgress extends StatelessWidget {
     required this.position,
     required this.total,
     this.onPaper = false,
+    this.word,
   });
+
+  /// "Question" in the parent's language, for a screen reader.
+  final String? word;
   final int position, total;
   final bool onPaper;
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'सवाल $position / $total. Question $position of $total',
+    label:
+        '${word == null ? '' : '$word $position / $total. '}Question $position of $total',
     excludeSemantics: true,
     child: Row(
       mainAxisSize: MainAxisSize.min,

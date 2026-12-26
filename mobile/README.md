@@ -14,7 +14,7 @@ For Android, a reachable HTTPS URL hosting the preview is needed for device use;
 
 `lib/design/` holds the look: `tokens.dart` (colour, type, spacing, motion), `components.dart` (buttons, notices, language tiles), and `cover.dart` and `buta.dart` (the drawings). `lib/silk.dart` draws the cloth. These files hold no app rules and make no requests.
 
-`test/look_test.dart` compares 38 pictures at 360, 390, 430 and 820 px with `test/looks`. They were made on Linux with Flutter 3.50.4.
+`test/look_test.dart` compares 68 pictures at 360, 390, 430 and 820 px with `test/looks`. They were made on Linux with Flutter 3.50.4.
 
 ```sh
 flutter test test/look_test.dart                    # compare
@@ -22,4 +22,6 @@ flutter test test/look_test.dart --update-goldens   # accept a new look
 flutter test -x look                                # everything else
 ```
 
-The Hindi and Tamil interface wording is a draft that no fluent speaker has checked.
+`lib/reading_copy.dart` holds the reading buttons in ten languages. A line that is missing shows English, never Hindi, and `test/reading_copy_test.dart` checks that.
+
+The interface wording and the reading buttons are drafts that no fluent speaker has checked.

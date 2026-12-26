@@ -88,7 +88,8 @@ void main() {
     });
   }
 
-  // The longest questions are the ones that split before.
+  // The longest questions are the ones that split before. The buttons are in
+  // each parent's language too, so every reading screen is pictured.
   for (final parent in ParentLanguage.values) {
     testWidgets('${parent.englishName} longest question at 360', (t) async {
       viewport(t, size: const Size(360, 800));
@@ -104,6 +105,14 @@ void main() {
       await tapId(t, 'next');
       expect(find.text(demoWording[parent.code]![1][0]), findsOneWidget);
       await look('question2-${parent.code}');
+      await tapId(t, 'text-fallback');
+      await look('lift2-${parent.code}');
+      await tapId(t, 'answer-heard');
+      await look('meaning2-${parent.code}');
+      for (final id in ['next', 'text-fallback', 'answer-heard', 'next']) {
+        await tapId(t, id);
+      }
+      await look('ending-${parent.code}');
       h.api.dispose();
     });
   }
