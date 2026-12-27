@@ -1,0 +1,3 @@
+tags:
+  # Pictures compared with test/looks. Leave out with: flutter test -x look
+  look:

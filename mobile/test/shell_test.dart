@@ -10,8 +10,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_reading/api.dart';
+import 'package:shared_reading/design/components.dart';
 import 'package:shared_reading/main.dart';
 import 'package:shared_reading/parent_fonts.dart';
+import 'package:shared_reading/reading_copy.dart';
 
 const demoSource = [
   'மீனா மூன்று விதைகளை நட்டாள்.',
@@ -276,7 +278,8 @@ void main() {
         find.textContaining('Google sign-in is unavailable'),
         findsOneWidget,
       );
-      expect(find.text('Text-only copy · audio unavailable'), findsOneWidget);
+      // No dead sign-in button where sign-in isn't set up.
+      expect(find.text('Continue with Google'), findsNothing);
       await tapId(t, 'guest-preview');
       expect(find.text('GUEST PREVIEW'), findsOneWidget);
       await tapId(t, 'open-library');
@@ -297,9 +300,7 @@ void main() {
     (t) async {
       viewport(t);
       final h = ShellHarness(multilingual: true, healthFailures: 1);
-      await t.pumpWidget(
-        SametamShell(previewApi: h.api),
-      );
+      await t.pumpWidget(SametamShell(previewApi: h.api));
       await t.pumpAndSettle();
       expect(h.healthCalls, 1);
       await tapId(t, 'guest-preview');
@@ -333,10 +334,10 @@ void main() {
         ),
         isEmpty,
       );
-      await tapText(t, 'मैंने सवाल पढ़ लिया · I read the question');
-      await tapText(t, 'साथ में उठाएँ / Lift together');
+      await tapText(t, Say.readQuestion.label(ParentLanguage.tamil));
+      await tapText(t, Say.lift.label(ParentLanguage.tamil));
       expect(find.text('மீனா மூன்று விதைகளை நட்டாள்.'), findsNWidgets(2));
-      await tapText(t, 'समाप्त करें और मिटाएँ · End and delete session');
+      await tapText(t, Say.endSession.label(ParentLanguage.tamil));
       expect(h.deletes, 1);
       expect(t.takeException(), isNull);
       h.api.dispose();
@@ -350,7 +351,7 @@ void main() {
       await t.pumpWidget(SametamShell(previewApi: h.api));
       await t.pumpAndSettle();
       await tapId(t, 'interface-hindi');
-      expect(find.text('Google से जारी रखें'), findsOneWidget);
+      expect(find.text('अतिथि पूर्वावलोकन देखें'), findsOneWidget);
       await tapId(t, 'guest-preview');
       expect(find.text('मुख्य पृष्ठ'), findsOneWidget);
       await tapId(t, 'nav-settings');
@@ -465,12 +466,7 @@ void main() {
       expect(find.textContaining('previous loaded language'), findsOneWidget);
       expect(
         t
-            .widget<ChoiceChip>(
-              find.descendant(
-                of: find.byKey(const ValueKey('parent-hi-IN')),
-                matching: find.byType(ChoiceChip),
-              ),
-            )
+            .widget<LanguageTile>(find.byKey(const ValueKey('parent-hi-IN')))
             .selected,
         isTrue,
       );
@@ -488,9 +484,11 @@ void main() {
   group('real-font prepared question geometry', () {
     setUpAll(() async {
       final families = {
-        'NotoSans': 'latin/NotoSans.ttf',
-        'NotoSansDevanagari': 'hindi/NotoSansDevanagari.ttf',
-        'NotoSansTamil': 'tamil/NotoSansTamil.ttf',
+        'AnekLatin': 'anek_latin/AnekLatin.ttf',
+        'AnekDevanagari': 'anek_devanagari/AnekDevanagari.ttf',
+        'AnekTamil': 'anek_tamil/AnekTamil.ttf',
+        'TiroDevanagariHindi': 'tiro_devanagarihindi/TiroDevanagariHindi.ttf',
+        'TiroTamil': 'tiro_tamil/TiroTamil.ttf',
       };
       for (final entry in families.entries) {
         final loader = FontLoader(entry.key)
@@ -586,8 +584,8 @@ void main() {
                   await t.pumpAndSettle();
                 }
                 expect(find.byKey(const ValueKey('source-line')), findsNothing);
-                await tapText(t, 'मैंने सवाल पढ़ लिया · I read the question');
-                await tapText(t, 'साथ में उठाएँ / Lift together');
+                await tapText(t, Say.readQuestion.label(parent));
+                await tapText(t, Say.lift.label(parent));
                 for (final key in ['source-line', 'meaning-line']) {
                   final line = find.descendant(
                     of: find.byKey(ValueKey(key)),
@@ -597,9 +595,9 @@ void main() {
                   checkWholeWords(line);
                 }
                 expect(find.text(parent.draft), findsOneWidget);
-                await tapText(t, 'आगे बढ़ें · Continue together');
+                await tapText(t, Say.next.label(parent));
               }
-              await tapText(t, 'नई कहानी · Another story');
+              await tapText(t, Say.another.label(parent));
               expect(h.deletes, 1);
               expect(t.takeException(), isNull);
               h.api.dispose();
@@ -634,10 +632,10 @@ void main() {
           for (final quote in demoSource) {
             expect(find.text(quote), findsNothing);
           }
-          expect(find.text('सवाल सुनें · Listen to question'), findsNothing);
-          await tapText(t, 'मैंने सवाल पढ़ लिया · I read the question');
+          expect(find.byKey(const ValueKey('listen-question')), findsNothing);
+          await tapText(t, Say.readQuestion.label(parent));
           expect(find.byKey(const ValueKey('source-line')), findsNothing);
-          await tapText(t, 'साथ में उठाएँ / Lift together');
+          await tapText(t, Say.lift.label(parent));
           expect(
             find.text(demoSource[i]),
             parent == ParentLanguage.tamil ? findsNWidgets(2) : findsOneWidget,
@@ -649,10 +647,10 @@ void main() {
           for (int j = 0; j < 3; j++) {
             if (j != i) expect(find.text(demoSource[j]), findsNothing);
           }
-          expect(find.text('पन्ना सुनें · Hear the page'), findsNothing);
-          await tapText(t, 'आगे बढ़ें · Continue together');
+          expect(find.byKey(const ValueKey('listen-page')), findsNothing);
+          await tapText(t, Say.next.label(parent));
         }
-        await tapText(t, 'नई कहानी · Another story');
+        await tapText(t, Say.another.label(parent));
         expect(h.deletes, 1);
         expect(
           h.requests.where(

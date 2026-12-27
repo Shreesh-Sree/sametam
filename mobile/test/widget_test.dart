@@ -477,9 +477,8 @@ void main() {
       final h = Harness();
       await t.pumpWidget(ReadingApp(previewApi: h.api));
       await tapText(t, sample);
-      await t.ensureVisible(find.text(lift));
-      await t.pumpAndSettle();
-      expect(t.getRect(find.text(lift)).bottom, lessThanOrEqualTo(568));
+      // The lift appears only once the question has been read.
+      expect(find.text(lift), findsNothing);
       await tapText(t, manual);
       expect(h.phase, 'waiting');
       await t.ensureVisible(find.text(lift));

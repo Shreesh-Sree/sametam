@@ -22,6 +22,29 @@ const _copy = <String, List<String>>{
     'अलग-अलग भाषाओं में पढ़ने वाले माता-पिता और बच्चों के लिए साझा कहानी का स्थान।',
     'பெற்றோரும் குழந்தைகளும் வெவ்வேறு மொழிகளில் படித்தாலும் ஒன்றாகக் கதை படிக்கலாம்.',
   ],
+  'stepAsk': ['Ask', 'पूछें', 'கேளுங்கள்'],
+  'stepAskHelp': [
+    'You read the question in your language.',
+    'आप अपनी भाषा में सवाल पढ़ें।',
+    'உங்கள் மொழியில் கேள்வியைப் படியுங்கள்.',
+  ],
+  'stepAnswer': ['Answer', 'जवाब', 'பதில்'],
+  'stepAnswerHelp': [
+    'Your child answers aloud, from the book.',
+    'बच्चा किताब से बोलकर जवाब दे।',
+    'குழந்தை புத்தகத்திலிருந்து வாய்விட்டுப் பதில் சொல்லட்டும்.',
+  ],
+  'stepLift': ['Lift', 'उठाएँ', 'உயர்த்துங்கள்'],
+  'stepLiftHelp': [
+    'Lift the silk together and see what the page says.',
+    'साथ में रेशम उठाएँ और देखें कि पन्ना क्या कहता है।',
+    'சேர்ந்து பட்டை உயர்த்தி, பக்கம் என்ன சொல்கிறது என்று பாருங்கள்.',
+  ],
+  'pick': [
+    'Which language do you read?',
+    'आप कौन सी भाषा पढ़ते हैं?',
+    'நீங்கள் எந்த மொழியில் படிக்கிறீர்கள்?',
+  ],
   'google': [
     'Continue with Google',
     'Google से जारी रखें',
@@ -73,9 +96,9 @@ const _copy = <String, List<String>>{
   ],
   'garden': ['Meena’s garden', 'मीना का बगीचा', 'மீனாவின் தோட்டம்'],
   'gardenDesc': [
-    'An original synthetic story.',
-    'एक मौलिक काल्पनिक कहानी।',
-    'ஒரு அசல் செயற்கைக் கதை.',
+    'A short story written for Sametam with AI help.',
+    'Sametam के लिए AI की मदद से लिखी गई छोटी कहानी।',
+    'Sametam-க்காக AI உதவியுடன் எழுதப்பட்ட சிறுகதை.',
   ],
   'source': ['Story language', 'कहानी की भाषा', 'கதையின் மொழி'],
   'listening': [
@@ -140,6 +163,16 @@ const _copy = <String, List<String>>{
     'चुनी हुई स्थानीय लिपि लोड नहीं हुई। पहले से लोड की गई भाषा अभी चुनी हुई है। फिर चुनें या दूसरी भाषा चुनें।',
     'தேர்ந்தெடுத்த எழுத்துருவை ஏற்ற முடியவில்லை. முன்பு ஏற்றப்பட்ட மொழியே தேர்வில் உள்ளது. மீண்டும் தேர்வு செய்யுங்கள் அல்லது வேறு மொழியைத் தேர்வு செய்யுங்கள்.',
   ],
+  'allDraft': [
+    'Every language here is an unchecked draft. No fluent speaker has checked the wording.',
+    'यहाँ हर भाषा असमीक्षित मसौदा है। किसी धाराप्रवाह वक्ता ने शब्द नहीं जाँचे हैं।',
+    'இங்குள்ள ஒவ்வொரு மொழியும் சரிபார்க்காத வரைவு. சரளமாகப் பேசும் எவரும் சொற்களைச் சரிபார்க்கவில்லை.',
+  ],
+  'startDraft': [
+    'Unchecked language drafts.',
+    'असमीक्षित भाषा मसौदे।',
+    'சரிபார்க்காத மொழி வரைவுகள்.',
+  ],
   'draft': [
     'Prepared draft wording, not independently fluent-reviewed. Audio is Hindi-only when separately supplied.',
     'तैयार मसौदे की स्वतंत्र भाषा समीक्षा बाकी है। अलग से उपलब्ध होने पर ऑडियो केवल हिन्दी में है।',
@@ -147,9 +180,9 @@ const _copy = <String, List<String>>{
   ],
   'interface': ['Interface language', 'ऐप की भाषा', 'செயலியின் மொழி'],
   'interfaceHelp': [
-    'Changes navigation and settings. Reading controls are Hindi/English; the Tamil source and selected parent reading language do not change.',
-    'नेविगेशन और सेटिंग बदलती हैं। पढ़ने के नियंत्रण हिन्दी/अंग्रेज़ी में हैं; तमिल मूल और चुनी हुई पढ़ने की भाषा नहीं बदलती।',
-    'வழிசெலுத்தல், அமைப்புகளின் மொழி மாறும். வாசிப்பு கட்டுப்பாடுகள் இந்தி/ஆங்கிலம்; தமிழ் மூலமும் தேர்ந்தெடுத்த படிக்கும் மொழியும் மாறாது.',
+    'Changes navigation and settings. Reading buttons follow the language you read in, with English beside them; the Tamil source does not change.',
+    'नेविगेशन और सेटिंग बदलती हैं। पढ़ने के बटन आपकी पढ़ने की भाषा में हैं, साथ में अंग्रेज़ी; तमिल मूल नहीं बदलता।',
+    'வழிசெலுத்தல், அமைப்புகளின் மொழி மாறும். வாசிப்புப் பொத்தான்கள் நீங்கள் படிக்கும் மொழியிலும் ஆங்கிலத்திலும் இருக்கும்; தமிழ் மூலம் மாறாது.',
   ],
   'reading': [
     'READING PREFERENCES',
