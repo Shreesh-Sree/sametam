@@ -2,9 +2,32 @@
 
 Sametam helps parents and children read together across school-language boundaries. A parent selects a prepared question in Tamil, Hindi, Telugu, Malayalam, Kannada, Bengali, Marathi, Gujarati, Punjabi (Gurmukhi) or Odia (Hindi-only audio can be played if all six compatible speech clips are supplied separately), listens to the child's answer, and reveals a supporting line from an original Tamil story. The parent decides whether to continue; there is no grading or child recording. An opaque silk cover keeps the evidence hidden until the parent confirms the child's response. Lift with two fingers or use the equally accessible single-tap control; both follow the same server reveal gate.
 
+## How the reading aid works
+
+A parent chooses a prepared question language. The child answers the question
+aloud before the parent confirms the response and deliberately reveals the
+supporting original Tamil line and its prepared meaning. The source line is
+not displayed before reveal in this version. Repeat through three turns and
+end the session. No voice recording or grading of the child is needed.
+
+| The parent asks in Hindi | The reveal shows the Tamil line and its meaning |
+| :---: | :---: |
+| <img src="mobile/test/looks/phone390-6-lift.png" width="260" alt="Hindi question on a green silk cover, with one grip for the parent and one for the child"> | <img src="mobile/test/looks/phone390-7-reveal.png" width="260" alt="The Tamil story line highlighted, with its prepared Hindi meaning below"> |
+
+The code supports playback of optional prepared Hindi speech from earlier
+Sarvam Bulbul v3 generation (no clips included), plus experimental adapters
+for Bulbul v3 speech, Document AI page extraction, Sarvam 105B question
+proposal/audit, and Sarvam Translate/Mayura translation checks.
+The source-only guest preview makes no provider calls;
+its questions and meanings are prepared drafts. See the
+[Sarvam integration evidence matrix](docs/SARVAM-INTEGRATION-EVIDENCE.md) for
+what is demonstrable, mock coverage and limitations.
+
 ## Guest preview
 
 The login-first welcome screen marks Google sign-in unavailable in this build. The credential-free guest path is a synthetic preview, not the live application. It includes a prepared-story library and separate English/Hindi/Tamil navigation settings; the source remains Tamil and the selected prepared parent language is independent. The ten prepared question and meaning sets are draft AI-assisted wording awaiting independent fluent-speaker review. Ten draft question sets, not ten fully translated app interfaces: reading buttons appear in the chosen parent language with English beside them, as unchecked drafts, and navigation/settings are English/Hindi/Tamil. The core English, Hindi and Tamil UI fonts are registered at startup. Other prepared-language fonts are local assets loaded only when a parent selects that language; the picker initially uses the interface-language name, then displays the selected native-script name. A failed or timed-out font load offers retry and keeps the previous loaded language available to start; an unfinished selection cannot create a session. Fonts successfully loaded remain available for the app session; no external font service is required. Only these server-advertised languages work; other languages and live translation are unavailable in the preview. The guest shell reads these capabilities in a single bounded request. If discovery fails, the library shows an explicit retry rather than silently claiming only Hindi is available. The source-only preview uses text and an in-memory Rust session engine. Speech clips are not included; compatible prepared audio can be played only if supplied separately and legitimately. No Sarvam API calls, sign-in, photo uploads, child recordings, analytics or user data collection are made by the preview. A live application would require authentication and separate operational, privacy and language-quality validation. The sample wording (all ten parent languages) and AI-generated Hindi voice have not been independently reviewed by fluent speakers; do not use this preview for educational assessment.
+
+See the [prepared language examples and verification](docs/PREPARED-LANGUAGE-EVIDENCE.md) for exact synthetic fixture wording, test scope and limitations.
 
 ### Reproduce locally
 
